@@ -65,15 +65,23 @@ export function FamiliesCompanion() {
             <Button
               variant="dark"
               size="sm"
+              className="min-h-10"
               onClick={() => {
                 document.getElementById('fam-chat-input')?.focus()
               }}
             >
               הודעה חדשה למלווה
             </Button>
+            <Button asChild variant="outline" size="sm" className="min-h-10">
+              <a href={`tel:${familiesCompanion.phone}`}>
+                <Phone className="h-4 w-4" aria-hidden />
+                חיוג ישיר
+              </a>
+            </Button>
             <Button
               variant="outline"
               size="sm"
+              className="min-h-10"
               onClick={() => showToast('תיאום פגישה נפתח (דמו)')}
             >
               תיאום פגישה אישית
@@ -83,7 +91,7 @@ export function FamiliesCompanion() {
       </header>
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
-        <div className="space-y-4">
+        <div className="order-2 space-y-4 lg:order-1">
           <FamCard enter={1}>
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-[14px] font-semibold text-ink-navy">
@@ -122,12 +130,13 @@ export function FamiliesCompanion() {
               </li>
             </ul>
             <div className="mt-4 flex flex-wrap gap-2">
-              <Button asChild variant="dark" size="sm">
+              <Button asChild variant="dark" size="sm" className="min-h-10">
                 <a href={`tel:${familiesCompanion.phone}`}>חיוג ישיר</a>
               </Button>
               <Button
                 variant="soft"
                 size="sm"
+                className="min-h-10"
                 onClick={() => showToast('קביעת שיחה (דמו)')}
               >
                 קביעת שיחה
@@ -156,7 +165,7 @@ export function FamiliesCompanion() {
           </FamCard>
         </div>
 
-        <div className="space-y-4">
+        <div className="order-1 space-y-4 lg:order-2">
           <FamCard enter={1} className="flex min-h-[420px] flex-col !p-0 overflow-hidden">
             <div className="flex items-center justify-between gap-2 border-b border-hairline px-4 py-3 sm:px-5">
               <div>
@@ -215,6 +224,7 @@ export function FamiliesCompanion() {
                 <Button
                   variant="dark"
                   size="icon"
+                  className="h-11 w-11"
                   aria-label="שליחה"
                   onClick={send}
                   disabled={!draft.trim()}
@@ -258,6 +268,7 @@ export function FamiliesCompanion() {
                   <Button
                     variant="outline"
                     size="sm"
+                    className="min-h-10"
                     onClick={() => showToast('פרטי הפגישה (דמו)')}
                   >
                     <Video className="h-3.5 w-3.5" aria-hidden />
@@ -266,6 +277,7 @@ export function FamiliesCompanion() {
                   <Button
                     variant="ghost"
                     size="sm"
+                    className="min-h-10"
                     onClick={() => showToast('בקשת שינוי מועד (דמו)')}
                   >
                     שינוי מועד
