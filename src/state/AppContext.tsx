@@ -16,7 +16,12 @@ import {
   setTaskNeedsAttention,
   updateTaskStatus,
 } from '@/api/stubs'
-import { canChangeTaskStatus, canCloseTask, canPostInternalChatter } from '@/lib/access'
+import {
+  canChangeTaskStatus,
+  canCloseTask,
+  canCreateTask,
+  canPostInternalChatter,
+} from '@/lib/access'
 import { users } from '@/data/mock'
 import type {
   ChatterMessage,
@@ -198,12 +203,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const createNewTask = useCallback(
     async (input: Parameters<typeof createTask>[0]) => {
-      const task = await createTask(input)
+      if (!canCreateTask(currentUser)) {
+        showToast('אין הרשאה ליצור משימה')
+        throw new Error('אין הרשאה ליצור משימה')
+      }
+      const task = await createTask({
+        ...input,
+        actorUserId: currentUser.id,
+        creatorId: currentUser.id,
+      })
       await refreshTasks()
       showToast(`משימה ${task.number} נוצרה`)
       return task
     },
-    [refreshTasks, showToast],
+    [currentUser, refreshTasks, showToast],
   )
 
   const value = useMemo(

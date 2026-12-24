@@ -4,6 +4,7 @@
  * Access rules are enforced here so UI filters cannot bypass permissions.
  */
 import {
+  canCreateTask,
   canPostInternalChatter,
   canViewInternalChatter,
   filterChatterForUser,
@@ -213,6 +214,9 @@ export async function createTask(
 ): Promise<Task> {
   const affiliation: ActivityAffiliation = input.activityAffiliation ?? 'routine'
   const actorUser = resolveUser(input.actorUserId ?? input.creatorId)
+  if (!canCreateTask(actorUser)) {
+    throw new Error('אין הרשאה ליצור משימה')
+  }
   const actor = resolveActorFromPortalUser(actorUser)
   const n = 1000 + tasksStore.length + 1
   const now = new Date().toISOString()

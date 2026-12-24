@@ -6,7 +6,7 @@ import { AssumptionBanner } from '@/components/ui/assumption'
 import { Button } from '@/components/ui/button'
 import { Input, Textarea } from '@/components/ui/input'
 import { Panel } from '@/components/ui/card'
-import { visibleUnits } from '@/lib/access'
+import { canCreateTask, visibleUnits } from '@/lib/access'
 import { useApp } from '@/state/AppContext'
 import type { ActivityAffiliation, TaskPriority } from '@/types'
 
@@ -120,6 +120,10 @@ export function NewTask() {
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault()
+    if (!canCreateTask(currentUser)) {
+      showToast('אין הרשאה ליצור משימה')
+      return
+    }
     const next: string[] = []
     if (!title.trim()) next.push('כותרת')
     if (!unitId) next.push('יחידת טיפול')

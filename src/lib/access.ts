@@ -39,6 +39,11 @@ export function canCloseTask(user: User) {
   return user.role === 'matam'
 }
 
+/** Prototype policy: only Matam creates tasks. Government reps reply; they do not open tasks. */
+export function canCreateTask(user: User) {
+  return user.role === 'matam'
+}
+
 /** Units assigned to this user (affiliation-based, not cosmetic sort). */
 export function affiliatedUnitIds(user: User): string[] {
   if (user.role === 'matam') {
