@@ -20,6 +20,12 @@ function statusTone(status: Task['status']) {
   }
 }
 
+function isOverdue(task: Task) {
+  if (!task.dueDate) return false
+  if (task.status === 'done' || task.status === 'closed') return false
+  return task.dueDate < new Date().toISOString().slice(0, 10)
+}
+
 function priorityDot(p: Task['priority']) {
   if (p === 'urgent') return 'bg-danger'
   if (p === 'high') return 'bg-warning'
@@ -48,7 +54,7 @@ export function TaskRow({
     <>
       <div className="min-w-0 flex-1">
         <div className="mb-1.5 flex flex-wrap items-center gap-1.5 sm:mb-1 sm:gap-2">
-          <span className="meta-xs-hide text-[12px] font-medium text-mist-gray">
+          <span className="text-[12px] font-medium tabular-nums text-mist-gray">
             {task.number}
           </span>
           <span
@@ -84,13 +90,15 @@ export function TaskRow({
         <h3 className="text-[15px] font-medium leading-snug text-ink-navy text-balance sm:truncate sm:text-[13px]">
           {task.title}
         </h3>
-        <p className="mt-1.5 text-[13px] text-slate-gray sm:mt-1 sm:truncate">
+        <p className="mt-1.5 text-[13px] leading-relaxed text-slate-gray sm:mt-1 sm:truncate">
           משפחת {unit?.familyName ?? '—'}
-          {member ? (
-            <span className="meta-xs-hide">{` · ${member.name}`}</span>
-          ) : null}
-          {owner ? (
-            <span className="meta-xs-hide">{` · ${owner.name}`}</span>
+          {member ? <span>{` · ${member.name}`}</span> : null}
+          {owner ? <span>{` · אחראי ${owner.name}`}</span> : null}
+        </p>
+        <p className="mt-1 whitespace-nowrap text-[12px] text-mist-gray">
+          יעד: {task.dueDate ?? '—'}
+          {isOverdue(task) ? (
+            <span className="ms-2 font-semibold text-danger">חורגת</span>
           ) : null}
         </p>
         {!compact && (
@@ -99,7 +107,12 @@ export function TaskRow({
           </p>
         )}
       </div>
-      <div className="flex shrink-0 flex-col items-stretch gap-2 sm:items-end">
+      <div
+        className={cn(
+          'flex w-full shrink-0 flex-row items-center justify-between gap-2 sm:w-auto sm:flex-col sm:items-end',
+          !showOpenAction && 'hidden sm:flex',
+        )}
+      >
         <span className="meta-xs-hide text-[12px] text-mist-gray">
           {formatRelativeHe(task.updatedAt)}
         </span>
@@ -128,7 +141,7 @@ export function TaskRow({
         type="button"
         onClick={() => onSelect(task)}
         className={cn(
-          'data-row flex w-full cursor-pointer items-start justify-between gap-3 border-b border-hairline px-4 py-4 text-start transition-colors duration-150 hover:bg-soft-cyan focus-visible:bg-soft-cyan sm:px-5 sm:py-3.5',
+          'data-row flex w-full cursor-pointer flex-col items-stretch justify-between gap-3 border-b border-hairline px-4 py-4 text-start transition-colors duration-150 hover:bg-soft-cyan focus-visible:bg-soft-cyan sm:flex-row sm:items-start sm:px-5 sm:py-3.5',
           selected && 'bg-info-wash',
           compact && 'sm:px-4 sm:py-3',
         )}
@@ -142,7 +155,7 @@ export function TaskRow({
     <Link
       to={`/tasks/${task.id}`}
       className={cn(
-        'data-row flex cursor-pointer items-start justify-between gap-3 border-b border-hairline px-4 py-4 transition-colors duration-150 hover:bg-soft-cyan focus-visible:bg-soft-cyan sm:px-5 sm:py-3.5',
+        'data-row flex cursor-pointer flex-col items-stretch justify-between gap-3 border-b border-hairline px-4 py-4 transition-colors duration-150 hover:bg-soft-cyan focus-visible:bg-soft-cyan sm:flex-row sm:items-start sm:px-5 sm:py-3.5',
         selected && 'bg-info-wash',
         compact && 'sm:px-4 sm:py-3',
       )}
