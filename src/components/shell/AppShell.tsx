@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
@@ -69,9 +69,11 @@ export function AppShell() {
   } = useApp()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false)
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false)
   const [notifOpen, setNotifOpen] = useState(false)
   const [notifs, setNotifs] = useState<NotificationItem[]>([])
   const [profileOpen, setProfileOpen] = useState(false)
+  const mobileSearchRef = useRef<HTMLInputElement>(null)
   const navigate = useNavigate()
   const location = useLocation()
 
@@ -99,9 +101,20 @@ export function AppShell() {
   useEffect(() => {
     setMobileOpen(false)
     setMobileMoreOpen(false)
+    setMobileSearchOpen(false)
     setNotifOpen(false)
     setProfileOpen(false)
   }, [location.pathname])
+
+  useEffect(() => {
+    if (!mobileSearchOpen) return
+    mobileSearchRef.current?.focus()
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMobileSearchOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [mobileSearchOpen])
 
   useEffect(() => {
     if (morePathActive) setMobileMoreOpen(true)
@@ -188,7 +201,9 @@ export function AppShell() {
               type="button"
               className="inline-flex h-11 w-11 items-center justify-center rounded-[10px] text-slate-gray transition-colors duration-200 hover:bg-soft-cyan sm:hidden"
               aria-label="חיפוש"
-              onClick={() => navigate('/tasks')}
+              aria-expanded={mobileSearchOpen}
+              aria-controls="mobile-search"
+              onClick={() => setMobileSearchOpen((open) => !open)}
             >
               <Search className="h-5 w-5" aria-hidden />
             </button>
@@ -337,6 +352,38 @@ export function AppShell() {
             </div>
           </div>
         </div>
+        {mobileSearchOpen && (
+          <div
+            id="mobile-search"
+            className="flex items-center gap-2 border-t border-hairline px-3 py-2 sm:hidden"
+          >
+            <div className="relative min-w-0 flex-1">
+              <Search
+                className="pointer-events-none absolute end-3 top-1/2 h-4 w-4 -translate-y-1/2 text-mist-gray"
+                aria-hidden
+              />
+              <Input
+                ref={mobileSearchRef}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') navigate('/tasks')
+                }}
+                placeholder="חיפוש משימה או משפחה…"
+                className="h-11 border-hairline bg-pebble pe-10 text-[14px] text-ink-navy placeholder:text-slate-gray"
+                aria-label="חיפוש מרכזי"
+              />
+            </div>
+            <button
+              type="button"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] text-slate-gray hover:bg-soft-cyan"
+              aria-label="סגירת חיפוש"
+              onClick={() => setMobileSearchOpen(false)}
+            >
+              <X className="h-5 w-5" aria-hidden />
+            </button>
+          </div>
+        )}
       </header>
 
       <div className="mx-auto flex max-w-[1440px]">
@@ -497,17 +544,25 @@ export function AppShell() {
         </main>
       </div>
 
-      <button
-        type="button"
-        className="fixed bottom-5 start-5 z-30 flex h-14 w-14 items-center justify-center rounded-[12px] bg-gold text-ink-navy shadow-button transition-colors duration-200 hover:bg-gold-hover sm:hidden"
-        aria-label="פעולה חדשה"
-        onClick={() => navigate('/tasks/new')}
-      >
-        <Plus className="h-6 w-6" aria-hidden />
-      </button>
+      {!hidesFloatingAction(location.pathname) && (
+        <button
+          type="button"
+          className="fixed bottom-5 start-5 z-30 flex h-14 w-14 items-center justify-center rounded-[12px] bg-gold text-ink-navy shadow-button transition-colors duration-200 hover:bg-gold-hover sm:hidden"
+          aria-label="פעולה חדשה"
+          onClick={() => navigate('/tasks/new')}
+        >
+          <Plus className="h-6 w-6" aria-hidden />
+        </button>
+      )}
 
       {toast && <Toast message={toast} />}
     </div>
+  )
+}
+
+function hidesFloatingAction(pathname: string) {
+  return (
+    pathname.startsWith('/tasks/') || pathname.startsWith('/rehab/goals/')
   )
 }
 
