@@ -16,6 +16,7 @@ import {
   onTaskClosed,
   openPersonalGoal,
   resetRehabWorkflowStore,
+  resolveActorFromPortalUser,
   updateStageStatus,
   validateAndSetTaskRehab,
 } from './store'
@@ -222,5 +223,27 @@ describe('portal rehab workflow service', () => {
 
   it('lists Daniel goals', () => {
     expect(listGoalsForMember('m-miz-1')).toHaveLength(2)
+  })
+
+  it('maps a portal government representative to read-only rehab', () => {
+    const dana = resolveActorFromPortalUser({
+      id: 'u-dana',
+      name: 'דנה ל.',
+      role: 'molecule',
+      affiliatedUnitIds: ['unit-cohen', 'unit-biton', 'unit-mizrahi'],
+    })
+    expect(dana.role).toBe('gov')
+    expect(dana.writableMemberIds).toEqual([])
+    expect(dana.readableMemberIds).toContain('m-miz-1')
+    expect(dana.readableMemberIds).not.toContain('m-levi-1')
+    expect(() =>
+      addObservation({
+        actor: dana,
+        stageId: 'ps-dan-e-2',
+        kind: 'progress',
+        bodyHe: 'ניסיון כתיבה של נציג',
+        visibility: 'shared',
+      }),
+    ).toThrow(/הרשאת כתיבה/)
   })
 })

@@ -14,6 +14,7 @@ import type {
   ObservationKind,
   ObservationVisibility,
 } from '@/types/rehab-workflow'
+import { units } from '@/data/mock'
 import { createInitialRehabWorkflowSeed } from '@/data/rehab-workflow-seed'
 
 export type { RehabWorkflowActor, RehabWorkflowState }
@@ -61,6 +62,15 @@ export function assertCanWriteMember(actor: RehabWorkflowActor, memberId: string
   }
   if (!actor.writableMemberIds.includes(memberId)) {
     throw new RehabWorkflowError('אין הרשאה לכתוב עבור בן משפחה זה', 'permission')
+  }
+}
+
+export function canWriteRehabMember(actor: RehabWorkflowActor, memberId: string) {
+  try {
+    assertCanWriteMember(actor, memberId)
+    return true
+  } catch {
+    return false
   }
 }
 
@@ -796,11 +806,30 @@ export function buildTimeline(goalId: string) {
   return events.sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
 }
 
+function memberIdsForUnits(unitIds: string[]) {
+  const allowed = new Set(unitIds)
+  return units
+    .filter((unit) => allowed.has(unit.id))
+    .flatMap((unit) => unit.members.map((member) => member.id))
+}
+
 export function resolveActorFromPortalUser(user: {
   id: string
   name: string
   role: string
+  affiliatedUnitIds?: string[]
 }): RehabWorkflowActor {
+  // Portal molecule users are government representatives: scoped read, no rehab writes.
+  if (user.role === 'molecule') {
+    return {
+      id: user.id,
+      nameHe: user.name,
+      role: 'gov',
+      writableMemberIds: [],
+      readableMemberIds: memberIdsForUnits(user.affiliatedUnitIds ?? []),
+    }
+  }
+
   const found = state.actors.find((a) => a.id === user.id)
   if (found) return found
   return {
@@ -809,17 +838,10 @@ export function resolveActorFromPortalUser(user: {
     role:
       user.role === 'matam'
         ? 'matam'
-        : user.role === 'molecule'
-          ? 'companion'
-          : user.role === 'family'
-            ? 'family'
-            : 'companion',
-    writableMemberIds:
-      user.role === 'matam'
-        ? []
-        : user.role === 'molecule'
-          ? state.goals.map((g) => g.portalMemberId)
-          : [],
+        : user.role === 'family'
+          ? 'family'
+          : 'companion',
+    writableMemberIds: [],
     readableMemberIds:
       user.role === 'family' ? [] : state.goals.map((g) => g.portalMemberId),
   }

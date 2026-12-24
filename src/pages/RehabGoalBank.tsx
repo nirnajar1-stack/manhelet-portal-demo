@@ -17,7 +17,8 @@ import { domainLabelHe, type RehabDomain } from '@/types/rehab-workflow'
 import { useApp } from '@/state/AppContext'
 
 export function RehabGoalBank() {
-  const { showToast } = useApp()
+  const { currentUser, showToast } = useApp()
+  const canWriteBank = currentUser.role === 'matam'
   const [tick, setTick] = useState(0)
   const templates = useMemo(() => {
     void tick
@@ -53,9 +54,11 @@ export function RehabGoalBank() {
             תבניות מרכזיות — שינוי כאן לא משנה מטרות אישיות שכבר נפתחו.
           </p>
         </div>
-        <Button size="sm" onClick={() => setCreateOpen(true)}>
-          מטרה חדשה בבנק
-        </Button>
+        {canWriteBank && (
+          <Button size="sm" onClick={() => setCreateOpen(true)}>
+            מטרה חדשה בבנק
+          </Button>
+        )}
       </div>
 
       <AssumptionBanner>
@@ -63,7 +66,7 @@ export function RehabGoalBank() {
         אישיות נשמר).
       </AssumptionBanner>
 
-      {createOpen && (
+      {canWriteBank && createOpen && (
         <Panel className="space-y-3">
           <h2 className="text-[16px] font-semibold">יצירת תבנית</h2>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -185,38 +188,40 @@ export function RehabGoalBank() {
                   </li>
                 ))}
               </ol>
-              <div className="rounded-md border border-hairline p-3">
-                <div className="mb-2 text-[13px] font-semibold">
-                  הוספת שלב (יוצר גרסה חדשה בבנק)
+              {canWriteBank && (
+                <div className="rounded-md border border-hairline p-3">
+                  <div className="mb-2 text-[13px] font-semibold">
+                    הוספת שלב (יוצר גרסה חדשה בבנק)
+                  </div>
+                  <Input
+                    value={newStageName}
+                    onChange={(e) => setNewStageName(e.target.value)}
+                    placeholder="שם השלב החדש"
+                  />
+                  <Button
+                    className="mt-2"
+                    size="sm"
+                    onClick={() => {
+                      try {
+                        const ver = addBankStageViaNewVersion({
+                          templateId: selected.id,
+                          code: `NEW-${Date.now()}`,
+                          nameHe: newStageName.trim(),
+                        })
+                        showToast(`נוצרה גרסת תבנית v${ver} — מטרות אישיות לא השתנו`)
+                        setNewStageName('')
+                        refresh()
+                      } catch (e) {
+                        showToast(
+                          e instanceof RehabWorkflowError ? e.message : 'שגיאה',
+                        )
+                      }
+                    }}
+                  >
+                    פרסום גרסה עם שלב חדש
+                  </Button>
                 </div>
-                <Input
-                  value={newStageName}
-                  onChange={(e) => setNewStageName(e.target.value)}
-                  placeholder="שם השלב החדש"
-                />
-                <Button
-                  className="mt-2"
-                  size="sm"
-                  onClick={() => {
-                    try {
-                      const ver = addBankStageViaNewVersion({
-                        templateId: selected.id,
-                        code: `NEW-${Date.now()}`,
-                        nameHe: newStageName.trim(),
-                      })
-                      showToast(`נוצרה גרסת תבנית v${ver} — מטרות אישיות לא השתנו`)
-                      setNewStageName('')
-                      refresh()
-                    } catch (e) {
-                      showToast(
-                        e instanceof RehabWorkflowError ? e.message : 'שגיאה',
-                      )
-                    }
-                  }}
-                >
-                  פרסום גרסה עם שלב חדש
-                </Button>
-              </div>
+              )}
               <p className="text-[12px] text-mist-gray">
                 תבניות פעילות במערכת: {listActiveTemplates().length}
               </p>
