@@ -6,7 +6,6 @@ import {
   Lock,
   Mail,
   Phone,
-  Printer,
   Users,
 } from 'lucide-react'
 import { AssumptionBanner } from '@/components/ui/assumption'
@@ -45,6 +44,7 @@ export function TaskDetail() {
     closeTask,
     currentUser,
     refreshTasks,
+    showToast,
   } = useApp()
   const [task, setTask] = useState<Task | null>(null)
   const [messages, setMessages] = useState<ChatterMessage[]>([])
@@ -77,6 +77,8 @@ export function TaskDetail() {
 
   const canSeeInternal = canViewInternalChatter(currentUser)
   const isMatam = currentUser.role === 'matam'
+  const isTerminal =
+    task?.status === 'done' || task?.status === 'closed'
 
   const viewTabs = useMemo(() => {
     const tabs: { id: 'all' | ChatterVisibility; label: string }[] = [
@@ -136,6 +138,7 @@ export function TaskDetail() {
 
   async function onStatus(status: TaskStatus) {
     if (!task) return
+    if (task.status === 'done' || task.status === 'closed') return
     await changeStatus(task.id, status)
     await refreshTasks()
     const t = await getTask(task.id)
@@ -244,16 +247,20 @@ export function TaskDetail() {
           <div className="flex flex-wrap gap-2">
             {isMatam ? (
               <>
-                <Button size="sm" onClick={() => onStatus('in_progress')}>
-                  עדכון סטטוס
-                </Button>
-                <Button size="sm" variant="outline">
-                  העברת אחריות
-                </Button>
-                {canCloseTask(currentUser) && (
+                {!isTerminal && (
+                  <Button
+                    size="sm"
+                    className="min-h-10"
+                    onClick={() => onStatus('in_progress')}
+                  >
+                    עדכון סטטוס
+                  </Button>
+                )}
+                {canCloseTask(currentUser) && !isTerminal && (
                   <Button
                     size="sm"
                     variant="success"
+                    className="min-h-10"
                     onClick={() => setCloseOpen(true)}
                   >
                     סגירת משימה
@@ -261,11 +268,14 @@ export function TaskDetail() {
                 )}
                 <Button
                   size="sm"
-                  variant="ghost"
+                  variant={task.needsAttention ? 'soft' : 'outline'}
+                  className="min-h-10"
                   onClick={() => void onToggleAttention()}
-                  aria-label="הדפסה / דורש טיפול"
+                  aria-pressed={task.needsAttention}
                 >
-                  <Printer className="h-4 w-4" />
+                  {task.needsAttention
+                    ? 'הסרת סימון דורש טיפול'
+                    : 'סימון דורש טיפול'}
                 </Button>
               </>
             ) : (
@@ -276,7 +286,32 @@ export function TaskDetail() {
           </div>
         </div>
 
-        {closeOpen && (
+        {isTerminal && (
+          <div className="mt-4 rounded-lg border border-hairline bg-cloud p-4">
+            <h3 className="text-[15px] font-semibold">
+              המשימה {statusLabel[task.status]}
+            </h3>
+            <p className="mt-1 text-[13px] text-slate-gray">
+              עדכון סטטוס וסגירה אינם זמינים במשימה שהושלמה או נסגרה.
+            </p>
+            {messages.length > 0 ? (
+              <div className="mt-3">
+                <p className="text-[12px] font-semibold text-slate-gray">
+                  תיעוד אחרון ביומן
+                </p>
+                <p className="mt-1 text-[14px] leading-relaxed text-ink-navy">
+                  {messages[messages.length - 1]?.body}
+                </p>
+              </div>
+            ) : (
+              <p className="mt-3 text-[13px] text-slate-gray">
+                אין תיעוד סגירה ביומן המשימה.
+              </p>
+            )}
+          </div>
+        )}
+
+        {closeOpen && !isTerminal && (
           <div className="mt-4 space-y-3 rounded-lg border border-hairline bg-cloud p-4">
             <h3 className="text-[15px] font-semibold">סגירת משימה עם תיעוד</h3>
             <p className="text-[13px] text-slate-gray">
@@ -381,13 +416,21 @@ export function TaskDetail() {
               <ul className="space-y-2">
                 <li className="flex items-center justify-between text-[13px]">
                   <span className="font-medium">מכתב בקשה.pdf</span>
-                  <Button size="sm" variant="soft">
+                  <Button
+                    size="sm"
+                    variant="soft"
+                    onClick={() => showToast('הורדה מדומה · דמו בלבד')}
+                  >
                     הורדה
                   </Button>
                 </li>
                 <li className="flex items-center justify-between text-[13px]">
                   <span className="font-medium">אישור גורם מקצועי.pdf</span>
-                  <Button size="sm" variant="soft">
+                  <Button
+                    size="sm"
+                    variant="soft"
+                    onClick={() => showToast('הורדה מדומה · דמו בלבד')}
+                  >
                     הורדה
                   </Button>
                 </li>
