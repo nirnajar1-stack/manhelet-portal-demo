@@ -124,6 +124,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
         showToast('לסגירה יש להשתמש בפעולת סגירה עם תיעוד')
         return
       }
+      const current = await fetchTask(taskId)
+      if (current && (current.status === 'done' || current.status === 'closed')) {
+        showToast('משימה שהושלמה או נסגרה אינה נפתחת מחדש מעדכון סטטוס')
+        return
+      }
       await updateTaskStatus(taskId, status)
       await refreshTasks()
       showToast('הסטטוס עודכן')
