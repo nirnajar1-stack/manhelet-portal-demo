@@ -19,7 +19,12 @@ import {
   priorityLabel,
   statusLabel,
 } from '@/data/mock'
-import { matamCaseloadTasks, visibleTasks, visibleUnits } from '@/lib/access'
+import {
+  canCreateTask,
+  matamCaseloadTasks,
+  visibleTasks,
+  visibleUnits,
+} from '@/lib/access'
 import { cn, formatRelativeHe } from '@/lib/utils'
 import { useApp } from '@/state/AppContext'
 import type { Task } from '@/types'
@@ -54,6 +59,7 @@ export function TaskCenter() {
     { id: string; body: string; authorId: string; createdAt: string }[]
   >([])
   const navigate = useNavigate()
+  const allowCreate = canCreateTask(currentUser)
 
   useEffect(() => {
     void refreshTasks()
@@ -210,13 +216,15 @@ export function TaskCenter() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2.5">
-          <Button
-            size="sm"
-            className="hidden sm:inline-flex"
-            onClick={() => navigate('/tasks/new')}
-          >
-            + משימה חדשה
-          </Button>
+          {allowCreate && (
+            <Button
+              size="sm"
+              className="hidden sm:inline-flex"
+              onClick={() => navigate('/tasks/new')}
+            >
+              + משימה חדשה
+            </Button>
+          )}
           <Button
             size="sm"
             variant="outline"
@@ -404,6 +412,7 @@ export function TaskCenter() {
             <TaskTable
               tasks={filtered}
               selectedId={selected?.id}
+              canCreate={allowCreate}
               onSelect={(t) => setSelectedId(t.id)}
             />
           </div>
@@ -465,10 +474,12 @@ function Select({
 function TaskTable({
   tasks,
   selectedId,
+  canCreate,
   onSelect,
 }: {
   tasks: Task[]
   selectedId?: string
+  canCreate: boolean
   onSelect: (t: Task) => void
 }) {
   if (tasks.length === 0) {
@@ -476,14 +487,18 @@ function TaskTable({
       <div className="flex flex-col items-center gap-3 px-4 py-12 text-center">
         <p className="text-[14px] font-medium text-ink-navy">אין משימות להצגה</p>
         <p className="max-w-sm text-[13px] text-slate-gray">
-          נסו תצוגה אחרת או פתחו משימה חדשה ליחידה באחריותכם.
+          {canCreate
+            ? 'נסו תצוגה אחרת או פתחו משימה חדשה ליחידה באחריותכם.'
+            : 'נסו תצוגה אחרת. יצירת משימה שמורה למת״ם.'}
         </p>
-        <Link
-          to="/tasks/new"
-          className="text-[13px] font-semibold text-signal-blue hover:underline"
-        >
-          פתיחת משימה חדשה
-        </Link>
+        {canCreate && (
+          <Link
+            to="/tasks/new"
+            className="text-[13px] font-semibold text-signal-blue hover:underline"
+          >
+            פתיחת משימה חדשה
+          </Link>
+        )}
       </div>
     )
   }

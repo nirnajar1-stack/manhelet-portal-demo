@@ -27,6 +27,7 @@ import { RehabProgramDetail } from '@/pages/rehab-demo/RehabProgramDetail'
 import { RehabPrograms } from '@/pages/rehab-demo/RehabPrograms'
 import { RehabScenarios } from '@/pages/rehab-demo/RehabScenarios'
 import { StageshowPage } from '@/stageshow/StageshowPage'
+import { canCreateTask } from '@/lib/access'
 import { routerBasename } from '@/lib/base-path'
 import { AppProvider, useApp } from '@/state/AppContext'
 
@@ -37,6 +38,30 @@ function RoleHome() {
   return <MatamHome />
 }
 
+function homeForRole(role: string) {
+  if (role === 'molecule') return '/molecule'
+  if (role === 'family') return '/families'
+  return '/'
+}
+
+/** Direct `/tasks/new` (including refresh) is Matam-only. */
+function NewTaskRoute() {
+  const { currentUser } = useApp()
+  if (!canCreateTask(currentUser)) {
+    return <Navigate to={homeForRole(currentUser.role)} replace />
+  }
+  return <NewTask />
+}
+
+/** Stageshow sits outside AppShell; family users still return to the families portal. */
+function StageshowRoute() {
+  const { currentUser } = useApp()
+  if (currentUser.role === 'family') {
+    return <Navigate to="/families" replace />
+  }
+  return <StageshowPage />
+}
+
 function Bootstrap() {
   const { refreshTasks } = useApp()
   useEffect(() => {
@@ -44,11 +69,11 @@ function Bootstrap() {
   }, [refreshTasks])
   return (
     <Routes>
-      <Route path="stageshow" element={<StageshowPage />} />
+      <Route path="stageshow" element={<StageshowRoute />} />
       <Route element={<AppShell />}>
         <Route index element={<RoleHome />} />
         <Route path="tasks" element={<TaskCenter />} />
-        <Route path="tasks/new" element={<NewTask />} />
+        <Route path="tasks/new" element={<NewTaskRoute />} />
         <Route path="tasks/:taskId" element={<TaskDetail />} />
         <Route path="units" element={<UnitsList />} />
         <Route path="units/:unitId" element={<UnitCase />} />

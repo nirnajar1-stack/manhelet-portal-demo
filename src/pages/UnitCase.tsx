@@ -12,7 +12,7 @@ import { Textarea } from '@/components/ui/input'
 import { TaskList } from '@/components/tasks/TaskList'
 import { createVisit, fetchUnitExtras } from '@/api/stubs'
 import { getUnit } from '@/data/mock'
-import { canViewUnit, visibleTasks } from '@/lib/access'
+import { canCreateTask, canViewUnit, visibleTasks } from '@/lib/access'
 import { formatRelativeHe, cn } from '@/lib/utils'
 import { useApp } from '@/state/AppContext'
 import type { ActivityAffiliation, DocumentItem, Visit } from '@/types'
@@ -124,13 +124,15 @@ export function UnitCase() {
             פעילות אחרונה · {formatRelativeHe(unit.lastActivityAt)}
           </p>
         </div>
-        <Button
-          size="sm"
-          className="min-h-11 w-full sm:min-h-0 sm:w-auto"
-          onClick={() => navigate(`/tasks/new?unitId=${unit.id}`)}
-        >
-          משימה חדשה לתיק
-        </Button>
+        {canCreateTask(currentUser) && (
+          <Button
+            size="sm"
+            className="min-h-11 w-full sm:min-h-0 sm:w-auto"
+            onClick={() => navigate(`/tasks/new?unitId=${unit.id}`)}
+          >
+            משימה חדשה לתיק
+          </Button>
+        )}
       </div>
 
       <div

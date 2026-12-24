@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { canViewUnit } from '@/lib/access'
+import { canCreateTask, canViewUnit } from '@/lib/access'
 import { RehabBreadcrumbs } from '@/components/rehab/RehabBreadcrumbs'
 import { RehabStageJourney } from '@/components/rehab/RehabStageJourney'
 import { AssumptionBanner } from '@/components/ui/assumption'
@@ -290,6 +290,7 @@ export function RehabGoalDetail() {
               stageId={selected.id}
               actor={actor}
               canWrite={canWrite}
+              canCreate={canCreateTask(currentUser)}
               tasks={tasks}
               memberName={member?.name}
               goalName={goal.nameHe}
@@ -574,6 +575,7 @@ function StageWorkspace({
   stageId,
   actor,
   canWrite,
+  canCreate,
   tasks,
   memberName,
   goalName,
@@ -585,6 +587,7 @@ function StageWorkspace({
   stageId: string
   actor: ReturnType<typeof resolveActorFromPortalUser>
   canWrite: boolean
+  canCreate: boolean
   tasks: Task[]
   memberName?: string
   goalName: string
@@ -682,17 +685,19 @@ function StageWorkspace({
               {primaryAction.label}
             </Button>
           )}
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() =>
-              navigate(
-                `/tasks/new?unitId=${goal.portalUnitId}&memberId=${goal.portalMemberId}&rehabStageId=${stage.id}&affiliation=rehab`,
-              )
-            }
-          >
-            פתיחת משימה
-          </Button>
+          {canCreate && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() =>
+                navigate(
+                  `/tasks/new?unitId=${goal.portalUnitId}&memberId=${goal.portalMemberId}&rehabStageId=${stage.id}&affiliation=rehab`,
+                )
+              }
+            >
+              פתיחת משימה
+            </Button>
+          )}
           {canWrite && (
             <Button
               size="sm"
@@ -1004,17 +1009,19 @@ function StageWorkspace({
                             {comments.length > 0 ? ` (${comments.length})` : ''}
                           </button>
                         )}
-                        <button
-                          type="button"
-                          className="text-[12px] font-medium text-signal-blue hover:underline"
-                          onClick={() => {
-                            navigate(
-                              `/tasks/new?unitId=${goal.portalUnitId}&memberId=${goal.portalMemberId}&rehabStageId=${stage.id}&affiliation=rehab&fromObs=${o.id}`,
-                            )
-                          }}
-                        >
-                          יצירת משימה מהתצפית
-                        </button>
+                        {canCreate && (
+                          <button
+                            type="button"
+                            className="text-[12px] font-medium text-signal-blue hover:underline"
+                            onClick={() => {
+                              navigate(
+                                `/tasks/new?unitId=${goal.portalUnitId}&memberId=${goal.portalMemberId}&rehabStageId=${stage.id}&affiliation=rehab&fromObs=${o.id}`,
+                              )
+                            }}
+                          >
+                            יצירת משימה מהתצפית
+                          </button>
+                        )}
                       </div>
                     )}
                   </li>

@@ -25,6 +25,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { fetchNotifications } from '@/api/stubs'
 import { users } from '@/data/mock'
+import { canCreateTask } from '@/lib/access'
 import { cn } from '@/lib/utils'
 import { useApp } from '@/state/AppContext'
 import type { NotificationItem } from '@/types'
@@ -82,6 +83,7 @@ export function AppShell() {
     location.pathname.startsWith('/family')
   const isFamily = currentUser.role === 'family' || onFamilyRoute
   const isMolecule = currentUser.role === 'molecule'
+  const allowCreate = canCreateTask(currentUser)
   const nav = isMolecule ? moleculeNav : matamNav
   const mobilePrimaryNav = isMolecule ? moleculeNav : matamNavPrimary
   const mobileMoreNav = isMolecule ? [] : matamNavMore
@@ -207,14 +209,16 @@ export function AppShell() {
             >
               <Search className="h-5 w-5" aria-hidden />
             </button>
-            <Button
-              size="sm"
-              className="hidden sm:inline-flex"
-              onClick={() => navigate('/tasks/new')}
-            >
-              <Plus className="h-4 w-4" aria-hidden />
-              פעולה חדשה
-            </Button>
+            {allowCreate && (
+              <Button
+                size="sm"
+                className="hidden sm:inline-flex"
+                onClick={() => navigate('/tasks/new')}
+              >
+                <Plus className="h-4 w-4" aria-hidden />
+                פעולה חדשה
+              </Button>
+            )}
 
             <button
               type="button"
@@ -517,13 +521,15 @@ export function AppShell() {
                       ))}
                   </div>
                 )}
-                <Button
-                  className="mt-3 min-h-11"
-                  onClick={() => navigate('/tasks/new')}
-                >
-                  <Plus className="h-4 w-4" aria-hidden />
-                  פעולה חדשה
-                </Button>
+                {allowCreate && (
+                  <Button
+                    className="mt-3 min-h-11"
+                    onClick={() => navigate('/tasks/new')}
+                  >
+                    <Plus className="h-4 w-4" aria-hidden />
+                    פעולה חדשה
+                  </Button>
+                )}
               </nav>
 
               <div className="border-t border-paper/20 p-4">
@@ -544,7 +550,7 @@ export function AppShell() {
         </main>
       </div>
 
-      {!hidesFloatingAction(location.pathname) && (
+      {allowCreate && !hidesFloatingAction(location.pathname) && (
         <button
           type="button"
           className="fixed bottom-5 start-5 z-30 flex h-14 w-14 items-center justify-center rounded-[12px] bg-gold text-ink-navy shadow-button transition-colors duration-200 hover:bg-gold-hover sm:hidden"
