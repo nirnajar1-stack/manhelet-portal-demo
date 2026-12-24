@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, Navigate } from 'react-router-dom'
 import { TaskList } from '@/components/tasks/TaskList'
 import { AssumptionBanner } from '@/components/ui/assumption'
 import { Badge } from '@/components/ui/badge'
@@ -11,29 +11,16 @@ import { useApp } from '@/state/AppContext'
 type Mode = 'ops' | 'coord'
 
 export function MoleculeHome() {
-  const { currentUser, tasks, refreshTasks, setRole } = useApp()
+  const { currentUser, tasks, refreshTasks } = useApp()
   const [mode, setMode] = useState<Mode>('ops')
 
   useEffect(() => {
     void refreshTasks()
   }, [refreshTasks])
 
-  useEffect(() => {
-    if (currentUser.role !== 'molecule') {
-      setRole('molecule')
-    }
-  }, [currentUser.role, setRole])
-
   const myTasks = useMemo(
     () => visibleTasks(currentUser, tasks),
     [tasks, currentUser],
-  )
-
-  const waitingOnMe = myTasks.filter((t) =>
-    t.waitingOnIds.includes(currentUser.id),
-  )
-  const open = myTasks.filter(
-    (t) => t.status !== 'done' && t.status !== 'closed',
   )
 
   const relatedUnits = useMemo(
@@ -41,6 +28,19 @@ export function MoleculeHome() {
     [currentUser],
   )
 
+  if (currentUser.role === 'family') {
+    return <Navigate to="/families" replace />
+  }
+  if (currentUser.role !== 'molecule') {
+    return <Navigate to="/" replace />
+  }
+
+  const waitingOnMe = myTasks.filter((t) =>
+    t.waitingOnIds.includes(currentUser.id),
+  )
+  const open = myTasks.filter(
+    (t) => t.status !== 'done' && t.status !== 'closed',
+  )
   const blockers = myTasks.filter(
     (t) => t.needsAttention || t.status === 'waiting',
   )

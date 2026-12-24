@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   Bell,
   BookOpen,
@@ -113,6 +113,11 @@ export function AppShell() {
    * re-applied family — trapping users in the families portal.
    * Enter/leave only via EnvSwitcher / explicit setRole + navigate.
    */
+
+  /* Family users stay inside the families portal. Direct staff URLs do not render operational screens. */
+  if (currentUser.role === 'family' && !onFamilyRoute) {
+    return <Navigate to="/families" replace />
+  }
 
   /* Family chrome lives in FamiliesShell (dedicated nav + three-column layouts). */
   if (isFamily) {
