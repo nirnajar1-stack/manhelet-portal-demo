@@ -11,6 +11,7 @@ import {
   livingStoryBlurbHe,
 } from '@/data/living-demo'
 import {
+  canWriteRehabMember,
   getRehabState,
   getStagesForGoal,
   goalProgress,
@@ -62,6 +63,7 @@ export function MemberRehabPanel({ unitId, members, initialMemberId }: Props) {
   const [showCompleted, setShowCompleted] = useState(false)
 
   const member = members.find((m) => m.id === memberId)
+  const canWrite = Boolean(memberId) && canWriteRehabMember(actor, memberId)
 
   const goals = useMemo(() => {
     void tick
@@ -177,21 +179,25 @@ export function MemberRehabPanel({ unitId, members, initialMemberId }: Props) {
               ))}
             </select>
           </label>
-          <Button
-            size="sm"
-            className="min-h-11 w-full sm:min-h-0 sm:w-auto"
-            onClick={() => setDrawerOpen(true)}
-          >
-            הוספת מטרת שיקום
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            className="hidden sm:inline-flex"
-            onClick={() => navigate('/rehab/bank')}
-          >
-            בנק מטרות
-          </Button>
+          {canWrite && (
+            <Button
+              size="sm"
+              className="min-h-11 w-full sm:min-h-0 sm:w-auto"
+              onClick={() => setDrawerOpen(true)}
+            >
+              הוספת מטרת שיקום
+            </Button>
+          )}
+          {currentUser.role === 'matam' && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="hidden sm:inline-flex"
+              onClick={() => navigate('/rehab/bank')}
+            >
+              בנק מטרות
+            </Button>
+          )}
         </div>
       </div>
 
@@ -275,11 +281,15 @@ export function MemberRehabPanel({ unitId, members, initialMemberId }: Props) {
               אין עדיין מטרות שיקום ל{member?.name ?? 'בן המשפחה'}
             </p>
             <p className="mt-1 text-[13px] text-slate-gray">
-              הוסיפו מטרה מבנק המטרות כדי לפתוח שלבים ולתעד פעילות.
+              {canWrite
+                ? 'הוסיפו מטרה מבנק המטרות כדי לפתוח שלבים ולתעד פעילות.'
+                : 'אין מטרות שיקום להצגה לבן משפחה זה.'}
             </p>
-            <Button className="mt-4" size="sm" onClick={() => setDrawerOpen(true)}>
-              הוספת מטרת שיקום
-            </Button>
+            {canWrite && (
+              <Button className="mt-4" size="sm" onClick={() => setDrawerOpen(true)}>
+                הוספת מטרת שיקום
+              </Button>
+            )}
           </div>
         </Panel>
       ) : (

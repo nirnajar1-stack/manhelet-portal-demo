@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { canViewUnit } from '@/lib/access'
 import { RehabBreadcrumbs } from '@/components/rehab/RehabBreadcrumbs'
 import { RehabStageJourney } from '@/components/rehab/RehabStageJourney'
 import { AssumptionBanner } from '@/components/ui/assumption'
@@ -14,6 +15,7 @@ import {
   addComment,
   addObservation,
   buildTimeline,
+  canWriteRehabMember,
   closePersonalGoal,
   getGoal,
   getRehabState,
@@ -109,6 +111,21 @@ export function RehabGoalDetail() {
       </Panel>
     )
   }
+
+  if (!canViewUnit(currentUser, goal.portalUnitId)) {
+    return (
+      <Panel>
+        <p className="text-[14px] text-slate-gray">
+          אין הרשאה לצפות ביחידת טיפול זו — אינה בשיוך המשתמש הנוכחי.
+        </p>
+        <Link to="/units" className="mt-3 inline-flex text-signal-blue hover:underline">
+          חזרה לרשימת היחידות
+        </Link>
+      </Panel>
+    )
+  }
+
+  const canWrite = canWriteRehabMember(actor, goal.portalMemberId)
 
   function refresh() {
     setTick((x) => x + 1)
@@ -223,7 +240,7 @@ export function RehabGoalDetail() {
           )}
         </div>
         <div className="flex flex-wrap gap-2">
-          {goal.mgmtStatus === 'active' && (
+          {canWrite && goal.mgmtStatus === 'active' && (
             <Button size="sm" variant="outline" onClick={() => setCloseOpen(true)}>
               סיום מטרת שיקום
             </Button>
@@ -272,6 +289,7 @@ export function RehabGoalDetail() {
             <StageWorkspace
               stageId={selected.id}
               actor={actor}
+              canWrite={canWrite}
               tasks={tasks}
               memberName={member?.name}
               goalName={goal.nameHe}
@@ -555,6 +573,7 @@ function CompleteStageDialog({
 function StageWorkspace({
   stageId,
   actor,
+  canWrite,
   tasks,
   memberName,
   goalName,
@@ -565,6 +584,7 @@ function StageWorkspace({
 }: {
   stageId: string
   actor: ReturnType<typeof resolveActorFromPortalUser>
+  canWrite: boolean
   tasks: Task[]
   memberName?: string
   goalName: string
@@ -657,9 +677,11 @@ function StageWorkspace({
           </p>
         </div>
         <div className="flex flex-wrap gap-1.5">
-          <Button size="sm" onClick={primaryAction.run}>
-            {primaryAction.label}
-          </Button>
+          {canWrite && (
+            <Button size="sm" onClick={primaryAction.run}>
+              {primaryAction.label}
+            </Button>
+          )}
           <Button
             size="sm"
             variant="outline"
@@ -671,18 +693,20 @@ function StageWorkspace({
           >
             פתיחת משימה
           </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() =>
-              navigate(
-                `/units/${goal.portalUnitId}?tab=visits&action=visit&memberId=${goal.portalMemberId}&rehabStageId=${stage.id}&affiliation=rehab`,
-              )
-            }
-          >
-            תיעוד ביקור
-          </Button>
-          {stage.status === 'in_progress' && (
+          {canWrite && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() =>
+                navigate(
+                  `/units/${goal.portalUnitId}?tab=visits&action=visit&memberId=${goal.portalMemberId}&rehabStageId=${stage.id}&affiliation=rehab`,
+                )
+              }
+            >
+              תיעוד ביקור
+            </Button>
+          )}
+          {canWrite && stage.status === 'in_progress' && (
             <>
               <Button
                 size="sm"
@@ -696,12 +720,12 @@ function StageWorkspace({
               </Button>
             </>
           )}
-          {stage.status === 'paused' && (
+          {canWrite && stage.status === 'paused' && (
             <Button size="sm" variant="secondary" onClick={() => setStatus('in_progress')}>
               חידוש
             </Button>
           )}
-          {stage.status === 'completed' && (
+          {canWrite && stage.status === 'completed' && (
             <Button
               size="sm"
               variant="outline"
@@ -970,14 +994,16 @@ function StageWorkspace({
                       </div>
                     ) : (
                       <div className="mt-2 flex flex-wrap gap-3">
-                        <button
-                          type="button"
-                          className="text-[12px] font-medium text-signal-blue hover:underline"
-                          onClick={() => setReplyFor(o.id)}
-                        >
-                          תגובה
-                          {comments.length > 0 ? ` (${comments.length})` : ''}
-                        </button>
+                        {canWrite && (
+                          <button
+                            type="button"
+                            className="text-[12px] font-medium text-signal-blue hover:underline"
+                            onClick={() => setReplyFor(o.id)}
+                          >
+                            תגובה
+                            {comments.length > 0 ? ` (${comments.length})` : ''}
+                          </button>
+                        )}
                         <button
                           type="button"
                           className="text-[12px] font-medium text-signal-blue hover:underline"
