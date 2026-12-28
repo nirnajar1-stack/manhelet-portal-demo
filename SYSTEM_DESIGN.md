@@ -25,6 +25,10 @@ flowchart LR
 | Rehab workflow | `src/lib/rehab-workflow` | Goals, stages, observations, rehab visits |
 | Demo data | `src/data/mock.ts`, `src/data/rehab-workflow-seed.ts` | Fictional records only |
 
+## Separation of UI, business logic, and demo data
+
+Screens render state and collect input. They do not decide who may see a unit, a task, or an internal message. Those decisions live in `src/lib/access.ts`, `src/lib/task-queue.ts`, `src/lib/portal-search.ts`, and the rehab workflow store. `src/api/stubs.ts` applies the same rules again before it reads or writes the in-memory stores. Demo records stay in `src/data`. A screen that hides a button is not the permission check.
+
 ## Entity model
 
 ```mermaid
