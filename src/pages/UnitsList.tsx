@@ -3,12 +3,13 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Panel } from '@/components/ui/card'
-import { visibleUnits } from '@/lib/access'
+import { visibleTasks, visibleUnits } from '@/lib/access'
+import { isOverdue, isTerminalTask } from '@/lib/task-queue'
 import { formatRelativeHe } from '@/lib/utils'
 import { useApp } from '@/state/AppContext'
 
 export function UnitsList() {
-  const { searchQuery, setSearchQuery, currentUser } = useApp()
+  const { searchQuery, setSearchQuery, currentUser, tasks } = useApp()
   const [params] = useSearchParams()
   const intent = params.get('intent')
   const [region, setRegion] = useState('all')
@@ -126,14 +127,26 @@ export function UnitsList() {
                   </div>
                   <div className="flex gap-4 text-[13px] sm:text-end">
                     <div>
-                      <div className="font-semibold tabular-nums">{u.openTasks}</div>
+                      <div className="font-semibold tabular-nums">
+                      {
+                        visibleTasks(
+                          currentUser,
+                          tasks.filter((task) => task.unitId === u.id),
+                        ).filter((task) => !isTerminalTask(task)).length
+                      }
+                    </div>
                       <div className="text-mist-gray">פתוחות</div>
                     </div>
                     <div>
                       <div
                         className={`font-semibold tabular-nums ${u.overdueTasks ? 'text-danger' : ''}`}
                       >
-                        {u.overdueTasks}
+                        {
+                          visibleTasks(
+                            currentUser,
+                            tasks.filter((task) => task.unitId === u.id),
+                          ).filter((task) => isOverdue(task)).length
+                        }
                       </div>
                       <div className="text-mist-gray">חורגות</div>
                     </div>

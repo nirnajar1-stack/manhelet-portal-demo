@@ -9,6 +9,7 @@ import {
   canPostInternalChatter,
   canViewInternalChatter,
   canViewTask,
+  canViewUnit,
   filterChatterForUser,
   validateCloseDocumentation,
 } from '@/lib/access'
@@ -342,8 +343,34 @@ export async function updateTaskRehabLinks(input: {
   return fetchTask(input.taskId)
 }
 
-export async function fetchNotifications() {
-  return structuredClone(notifications)
+export async function fetchNotifications(viewerId?: string) {
+  if (!viewerId) return structuredClone(notifications)
+  const viewer = resolveUser(viewerId)
+  return structuredClone(
+    notifications.filter((item) => notificationVisible(viewer, item.href)),
+  )
+}
+
+export async function markNotificationRead(id: string, viewerId: string) {
+  const viewer = resolveUser(viewerId)
+  const item = notifications.find((entry) => entry.id === id)
+  if (!item || !notificationVisible(viewer, item.href)) {
+    throw new Error('אין הרשאה להתראה')
+  }
+  item.read = true
+  return structuredClone(item)
+}
+
+function notificationVisible(viewer: User, href?: string) {
+  if (!href) return true
+  const taskMatch = href.match(/^\/tasks\/([^/?]+)/)
+  if (taskMatch) {
+    const task = tasksStore.find((item) => item.id === taskMatch[1])
+    return Boolean(task && canViewTask(viewer, task))
+  }
+  const unitMatch = href.match(/^\/units\/([^/?]+)/)
+  if (unitMatch) return canViewUnit(viewer, unitMatch[1])
+  return viewer.role !== 'family'
 }
 
 export async function fetchOrgNews() {
@@ -358,7 +385,10 @@ export async function fetchFamilyRequests() {
   return structuredClone(familyRequests)
 }
 
-export async function fetchUnitExtras(unitId: string) {
+export async function fetchUnitExtras(unitId: string, viewerId?: string) {
+  if (viewerId && !canViewUnit(resolveUser(viewerId), unitId)) {
+    throw new Error('אין הרשאה ליחידה')
+  }
   return {
     visits: visitsStore.filter((v) => v.unitId === unitId),
     rehab: rehabStore.filter((r) => r.unitId === unitId),
@@ -379,6 +409,12 @@ export async function createVisit(input: {
   actorUserId: string
 }): Promise<Visit> {
   const affiliation = input.activityAffiliation ?? 'routine'
+  if (!canViewUnit(resolveUser(input.actorUserId), input.unitId)) {
+    throw new Error('אין הרשאה לתעד ביקור ביחידה זו')
+  }
+  if (!input.summary.trim()) {
+    throw new Error('נדרש סיכום לביקור')
+  }
   if (affiliation === 'rehab') {
     if (!input.memberId) throw new Error('ביקור שיקומי מחייב בן משפחה')
     const actor = resolveActorFromPortalUser(resolveUser(input.actorUserId))

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   Bell,
   BookOpen,
@@ -23,7 +23,8 @@ import { BrandLogo } from '@/components/shell/BrandLogo'
 import { EnvSwitcher } from '@/components/shell/EnvSwitcher'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { fetchNotifications } from '@/api/stubs'
+import { fetchNotifications, markNotificationRead } from '@/api/stubs'
+import { searchPortal } from '@/lib/portal-search'
 import { users } from '@/data/mock'
 import { canCreateTask, matamCaseloadTasks, visibleTasks } from '@/lib/access'
 import { countsAsNavAttention } from '@/lib/task-queue'
@@ -74,6 +75,7 @@ export function AppShell() {
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false)
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false)
   const [notifOpen, setNotifOpen] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
   const [notifs, setNotifs] = useState<NotificationItem[]>([])
   const [profileOpen, setProfileOpen] = useState(false)
   const mobileSearchRef = useRef<HTMLInputElement>(null)
@@ -104,8 +106,8 @@ export function AppShell() {
   ).length
 
   useEffect(() => {
-    void fetchNotifications().then(setNotifs)
-  }, [])
+    void fetchNotifications(currentUser.id).then(setNotifs)
+  }, [currentUser.id])
 
   useEffect(() => {
     setMobileOpen(false)
@@ -189,14 +191,28 @@ export function AppShell() {
               />
               <Input
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') navigate('/tasks')
+                onChange={(e) => {
+                  setSearchQuery(e.target.value)
+                  setSearchOpen(true)
                 }}
-                placeholder="חיפוש משימה או משפחה…"
+                onFocus={() => setSearchOpen(true)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    navigate(`/search?q=${encodeURIComponent(searchQuery.trim())}`)
+                    setSearchOpen(false)
+                  }
+                  if (e.key === 'Escape') setSearchOpen(false)
+                }}
+                placeholder="חיפוש משימה, אדם או משפחה…"
                 className="h-11 border-hairline bg-pebble pe-10 text-[14px] text-ink-navy placeholder:text-slate-gray sm:h-10 sm:placeholder:tracking-normal"
                 aria-label="חיפוש מרכזי"
               />
+              {searchOpen && searchQuery.trim() && (
+                <SearchPanel
+                  query={searchQuery}
+                  onPick={() => setSearchOpen(false)}
+                />
+              )}
             </div>
             <span className="hidden shrink-0 items-center gap-1.5 rounded-[10px] bg-pebble px-3 py-1.5 text-[11px] font-medium text-slate-gray xl:inline-flex">
               <ShieldCheck className="h-3.5 w-3.5 text-signal-blue" aria-hidden />
@@ -278,6 +294,15 @@ export function AppShell() {
                         !n.read && 'bg-badge-bg/40',
                       )}
                       onClick={() => {
+                        void markNotificationRead(n.id, currentUser.id)
+                          .then(() =>
+                            setNotifs((items) =>
+                              items.map((item) =>
+                                item.id === n.id ? { ...item, read: true } : item,
+                              ),
+                            ),
+                          )
+                          .catch(() => undefined)
                         if (n.href) navigate(n.href)
                         setNotifOpen(false)
                       }}
@@ -378,9 +403,12 @@ export function AppShell() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') navigate('/tasks')
+                  if (e.key === 'Enter') {
+                    navigate(`/search?q=${encodeURIComponent(searchQuery.trim())}`)
+                    setMobileSearchOpen(false)
+                  }
                 }}
-                placeholder="חיפוש משימה או משפחה…"
+                placeholder="חיפוש משימה, אדם או משפחה…"
                 className="h-11 border-hairline bg-pebble pe-10 text-[14px] text-ink-navy placeholder:text-slate-gray"
                 aria-label="חיפוש מרכזי"
               />
@@ -629,6 +657,70 @@ function MobileNavItem({
         </>
       )}
     </NavLink>
+  )
+}
+
+function SearchPanel({
+  query,
+  onPick,
+}: {
+  query: string
+  onPick: () => void
+}) {
+  const { currentUser, tasks } = useApp()
+  const results = searchPortal(currentUser, query, tasks)
+  const empty =
+    results.units.length + results.people.length + results.tasks.length === 0
+  return (
+    <div
+      role="listbox"
+      aria-label="תוצאות חיפוש"
+      className="absolute inset-x-0 top-12 z-50 max-h-80 overflow-y-auto rounded-xl border border-hairline bg-paper p-2 shadow-elevated"
+    >
+      {empty ? (
+        <p className="px-2 py-3 text-[13px] text-slate-gray">אין תוצאות בהיקף ההרשאה</p>
+      ) : (
+        <>
+          {results.people.map(({ unit, member }) => (
+            <Link
+              key={member.id}
+              to={`/units/${unit.id}/people/${member.id}`}
+              onClick={onPick}
+              className="block rounded-[10px] px-2.5 py-2 text-[13px] hover:bg-soft-cyan"
+            >
+              {member.name} · משפחת {unit.familyName}
+            </Link>
+          ))}
+          {results.units.map((unit) => (
+            <Link
+              key={unit.id}
+              to={`/units/${unit.id}`}
+              onClick={onPick}
+              className="block rounded-[10px] px-2.5 py-2 text-[13px] hover:bg-soft-cyan"
+            >
+              יחידה · משפחת {unit.familyName}
+            </Link>
+          ))}
+          {results.tasks.map((task) => (
+            <Link
+              key={task.id}
+              to={`/tasks/${task.id}`}
+              onClick={onPick}
+              className="block rounded-[10px] px-2.5 py-2 text-[13px] hover:bg-soft-cyan"
+            >
+              {task.number} · {task.title}
+            </Link>
+          ))}
+        </>
+      )}
+      <Link
+        to={`/search?q=${encodeURIComponent(query.trim())}`}
+        onClick={onPick}
+        className="mt-1 block px-2.5 py-2 text-[12px] font-semibold text-signal-blue"
+      >
+        כל התוצאות
+      </Link>
+    </div>
   )
 }
 

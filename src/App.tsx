@@ -10,6 +10,8 @@ import { Knowledge } from '@/pages/Knowledge'
 import { MatamHome } from '@/pages/MatamHome'
 import { MoleculeHome } from '@/pages/MoleculeHome'
 import { NewTask } from '@/pages/NewTask'
+import { PersonFile } from '@/pages/PersonFile'
+import { SearchResults } from '@/pages/SearchResults'
 import { OrgHome } from '@/pages/OrgHome'
 import { Programs } from '@/pages/Programs'
 import { TaskCenter } from '@/pages/TaskCenter'
@@ -77,6 +79,8 @@ function Bootstrap() {
         <Route path="tasks/:taskId" element={<TaskDetail />} />
         <Route path="units" element={<UnitsList />} />
         <Route path="units/:unitId" element={<UnitCase />} />
+        <Route path="units/:unitId/people/:memberId" element={<PersonFile />} />
+        <Route path="search" element={<SearchResults />} />
         <Route path="knowledge" element={<Knowledge />} />
         <Route path="programs" element={<Programs />} />
         <Route path="org" element={<OrgHome />} />

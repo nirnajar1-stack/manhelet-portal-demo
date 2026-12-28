@@ -3,7 +3,6 @@ import {
   BookOpen,
   BriefcaseBusiness,
   Calculator,
-  Download,
   FileText,
   Gavel,
   HeartPulse,
@@ -127,7 +126,16 @@ export function Knowledge() {
                   aria-label="חיפוש נהלים"
                 />
               </div>
-              <Button>איתור נוהל</Button>
+              <Button
+                type="button"
+                onClick={() =>
+                  document.getElementById('knowledge-results')?.scrollIntoView({
+                    behavior: 'smooth',
+                  })
+                }
+              >
+                איתור נוהל
+              </Button>
             </div>
             <div className="chip-row mt-3" role="list" aria-label="תגיות חיפוש מהיר">
               {quickTags.map((tag) => (
@@ -168,16 +176,12 @@ export function Knowledge() {
                 <li>✓ דרישת תיעוד מקוצר מול מולקולת הדיור</li>
               </ul>
             </div>
-            <div className="mt-4 flex flex-wrap gap-2">
-              <Button size="sm">פתיחת הנוהל המלא</Button>
-              <Button size="sm" variant="outline">
-                <Download className="h-3.5 w-3.5" />
-                הורדת PDF רשמי
-              </Button>
-            </div>
+            <p className="mt-4 text-[13px] text-slate-gray">
+              הסיכום למעלה הוא התוכן הזמין באבטיפוס. קובץ הנוהל המלא אינו מצורף.
+            </p>
           </Panel>
 
-          <div>
+          <div id="knowledge-results">
             <h2 className="mb-3 text-[16px] font-semibold">
               ספריות נהלים לפי תחומי סיוע
             </h2>
@@ -217,12 +221,9 @@ export function Knowledge() {
                     <Badge tone="muted">{t.kind}</Badge>
                   </div>
                   <p className="text-[13px] font-semibold leading-snug">{t.title}</p>
-                  <button
-                    type="button"
-                    className="mt-2 text-[12px] font-semibold text-signal-blue hover:underline"
-                  >
-                    הורדה
-                  </button>
+                  <p className="mt-2 text-[12px] text-mist-gray">
+                    הקובץ אינו זמין באבטיפוס
+                  </p>
                 </Panel>
               ))}
             </div>

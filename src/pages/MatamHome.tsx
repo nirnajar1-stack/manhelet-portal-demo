@@ -34,7 +34,13 @@ import type { TreatmentUnit } from '@/types'
 type HomeTab = 'attention' | 'open' | 'waiting' | 'recent' | 'all'
 type MetricFilter = 'open' | 'overdue' | 'updates' | null
 
-function WaitingUnits({ units }: { units: TreatmentUnit[] }) {
+function WaitingUnits({
+  units,
+  overdueOf,
+}: {
+  units: TreatmentUnit[]
+  overdueOf: (unitId: string) => number
+}) {
   if (units.length === 0) return null
   return (
     <div className="rounded-xl border border-hairline bg-danger-soft/50 p-4 sm:p-5">
@@ -54,7 +60,7 @@ function WaitingUnits({ units }: { units: TreatmentUnit[] }) {
               <Badge tone="danger">דורשת התייחסות</Badge>
             </div>
             <p className="mt-0.5 text-[12px] text-slate-gray">
-              {u.overdueTasks} משימות חורגות
+              {overdueOf(u.id)} משימות חורגות
             </p>
             <Link
               to={`/units/${u.id}`}
@@ -391,7 +397,13 @@ export function MatamHome() {
           {taskQueue}
 
           <div className="xl:hidden">
-            <WaitingUnits units={waitingUnits} />
+            <WaitingUnits
+              units={waitingUnits}
+              overdueOf={(unitId) =>
+                myTasks.filter((task) => task.unitId === unitId && isOverdue(task))
+                  .length
+              }
+            />
           </div>
 
           {livingStrip}
@@ -465,7 +477,13 @@ export function MatamHome() {
         </div>
 
         <aside className="hidden min-w-0 space-y-5 xl:block">
-          <WaitingUnits units={waitingUnits} />
+          <WaitingUnits
+            units={waitingUnits}
+            overdueOf={(unitId) =>
+              myTasks.filter((task) => task.unitId === unitId && isOverdue(task))
+                .length
+            }
+          />
           <RecentFamilies units={recentFamilies} />
 
           <div className="rounded-xl border border-hairline bg-paper p-5">

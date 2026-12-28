@@ -103,8 +103,15 @@ export function MoleculeHome() {
             </p>
           </div>
           <TaskList
-            tasks={waitingOnMe.length ? waitingOnMe : open.slice(0, 8)}
+            tasks={waitingOnMe}
             empty="אין משימות שממתינות למענה שלך כרגע"
+          />
+          <div className="border-t border-hairline px-4 py-4 sm:px-6">
+            <h2 className="text-[18px] font-semibold">משימות אחרות שאני מעורב בהן</h2>
+          </div>
+          <TaskList
+            tasks={open.filter((task) => !waitingOnMe.some((item) => item.id === task.id))}
+            empty="אין משימות נוספות"
           />
           <div className="border-t border-hairline px-4 py-3">
             <Link
@@ -163,7 +170,15 @@ export function MoleculeHome() {
                   >
                     <span className="font-semibold">משפחת {u.familyName}</span>
                     <span className="text-[12px] text-slate-gray">
-                      {u.openTasks} פתוחות
+                      {
+                        myTasks.filter(
+                          (task) =>
+                            task.unitId === u.id &&
+                            task.status !== 'done' &&
+                            task.status !== 'closed',
+                        ).length
+                      }{' '}
+                      פתוחות
                     </span>
                   </Link>
                 </li>

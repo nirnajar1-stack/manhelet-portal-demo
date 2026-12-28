@@ -13,6 +13,7 @@ import { TaskList } from '@/components/tasks/TaskList'
 import { createVisit, fetchUnitExtras } from '@/api/stubs'
 import { getUnit } from '@/data/mock'
 import { canCreateTask, canViewUnit, visibleTasks } from '@/lib/access'
+import { isOverdue } from '@/lib/task-queue'
 import { formatRelativeHe, cn } from '@/lib/utils'
 import { useApp } from '@/state/AppContext'
 import type { ActivityAffiliation, DocumentItem, Visit } from '@/types'
@@ -62,11 +63,16 @@ export function UnitCase() {
 
   useEffect(() => {
     if (!unitId || !allowed) return
-    void fetchUnitExtras(unitId).then((x) => {
-      setVisits(x.visits)
-      setDocs(x.documents)
-    })
-  }, [unitId, allowed])
+    void fetchUnitExtras(unitId, currentUser.id)
+      .then((x) => {
+        setVisits(x.visits)
+        setDocs(x.documents)
+      })
+      .catch(() => {
+        setVisits([])
+        setDocs([])
+      })
+  }, [unitId, allowed, currentUser.id])
 
   const unitTasks = useMemo(() => {
     if (!unitId) return []
@@ -166,8 +172,15 @@ export function UnitCase() {
               {unit.summary} הממשק מציג מידע תפעולי בלבד. אין כאן נתונים רפואיים.
             </p>
             <div className="kpi-strip mt-5 grid-cols-1 sm:grid-cols-3">
-              <Stat label="פתוחות" value={unit.openTasks} />
-              <Stat label="חורגות" value={unit.overdueTasks} danger={unit.overdueTasks > 0} />
+              <Stat
+                label="פתוחות"
+                value={unitTasks.filter((task) => task.status !== 'done' && task.status !== 'closed').length}
+              />
+              <Stat
+                label="חורגות"
+                value={unitTasks.filter((task) => isOverdue(task)).length}
+                danger={unitTasks.some((task) => isOverdue(task))}
+              />
               <Stat label="בני משפחה" value={unit.members.length} />
             </div>
           </Panel>
@@ -210,15 +223,17 @@ export function UnitCase() {
         <Panel className="!p-0 overflow-hidden">
           <ul className="divide-y divide-hairline">
             {unit.members.map((m) => (
-              <li
-                key={m.id}
-                className="flex flex-col gap-1 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6"
-              >
-                <div>
-                  <div className="font-semibold">{m.name}</div>
-                  <div className="text-[13px] text-slate-gray">{m.relation}</div>
-                </div>
-                <div className="text-[13px] text-mist-gray">{m.phone ?? '—'}</div>
+              <li key={m.id}>
+                <Link
+                  to={`/units/${unit.id}/people/${m.id}`}
+                  className="flex min-h-14 flex-col gap-1 px-4 py-4 hover:bg-soft-cyan sm:flex-row sm:items-center sm:justify-between sm:px-6"
+                >
+                  <div>
+                    <div className="font-semibold text-signal-blue">{m.name}</div>
+                    <div className="text-[13px] text-slate-gray">{m.relation}</div>
+                  </div>
+                  <div className="text-[13px] text-mist-gray">{m.phone ?? '—'}</div>
+                </Link>
               </li>
             ))}
           </ul>
@@ -325,7 +340,10 @@ export function UnitCase() {
               className="mt-2"
               size="sm"
               onClick={() => {
-                if (!visitNote.trim()) return
+                if (!visitNote.trim()) {
+                  showToast('נדרש סיכום לביקור')
+                  return
+                }
                 void createVisit({
                   unitId: unit.id,
                   summary: visitNote.trim(),
