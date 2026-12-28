@@ -59,7 +59,7 @@ export function FollowUp() {
         <p className="page-lede">רשימה אחת לחריגה, למענה שממתין, ולתגובה חדשה.</p>
       </div>
 
-      <div className="flex gap-1.5 overflow-x-auto" role="tablist" aria-label="סינון מעקב">
+      <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="סינון מעקב">
         {filters.map((item) => (
           <button
             key={item.id}

@@ -453,7 +453,7 @@ export function TaskCenter() {
         </div>
 
         <div
-          className="flex gap-1.5 overflow-x-auto border-b border-hairline bg-soft-cyan/40 px-3 py-2.5 sm:gap-1 sm:py-2"
+          className="flex flex-wrap gap-1.5 border-b border-hairline bg-soft-cyan/40 px-3 py-2.5 sm:gap-1 sm:py-2"
           role="tablist"
           aria-label="תצוגות משימות"
         >
