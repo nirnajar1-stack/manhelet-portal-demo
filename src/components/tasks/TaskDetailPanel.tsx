@@ -18,7 +18,7 @@ import {
   canPostInternalChatter,
 } from '@/lib/access'
 import { isTerminalTask } from '@/lib/task-queue'
-import { formatDateHe, formatRelativeHe } from '@/lib/utils'
+import { cn, formatDateHe, formatRelativeHe } from '@/lib/utils'
 import { useApp } from '@/state/AppContext'
 import type { ChatterMessage, ChatterVisibility, Task } from '@/types'
 
@@ -166,7 +166,12 @@ export function TaskDetailPanel({
 
   return (
     <div
-      className="flex h-full max-h-[100dvh] flex-col overflow-hidden bg-paper xl:max-h-[calc(100dvh-12rem)]"
+      className={cn(
+        'flex min-h-0 flex-col overflow-hidden bg-paper',
+        variant === 'sheet'
+          ? 'h-dvh max-h-dvh'
+          : 'h-full max-h-[calc(100dvh-8rem)]',
+      )}
       role={variant === 'sheet' ? 'dialog' : 'complementary'}
       aria-modal={variant === 'sheet' ? true : undefined}
       aria-labelledby={titleId}

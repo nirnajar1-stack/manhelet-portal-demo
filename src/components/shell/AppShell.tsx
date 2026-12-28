@@ -575,7 +575,9 @@ export function AppShell() {
 
 function hidesFloatingAction(pathname: string) {
   return (
-    pathname.startsWith('/tasks/') || pathname.startsWith('/rehab/goals/')
+    pathname === '/tasks' ||
+    pathname.startsWith('/tasks/') ||
+    pathname.startsWith('/rehab/goals/')
   )
 }
 

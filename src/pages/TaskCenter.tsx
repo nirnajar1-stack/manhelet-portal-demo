@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, useSearchParams } from 'react-router-dom'
 import { CheckCircle2, Filter, Save } from 'lucide-react'
 import { TaskDetailPanel } from '@/components/tasks/TaskDetailPanel'
@@ -352,7 +353,7 @@ export function TaskCenter() {
         </div>
         <div className="flex flex-wrap gap-2.5">
           {allowCreate && (
-            <Button size="sm" className="hidden sm:inline-flex" asChild>
+            <Button size="sm" asChild>
               <Link to="/tasks/new">+ משימה חדשה</Link>
             </Button>
           )}
@@ -482,25 +483,35 @@ export function TaskCenter() {
           </p>
         ) : (
           <>
-            <div className="hidden xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(340px,420px)]">
-              <div className="min-w-0 border-e border-hairline">
+            <div
+              className={cn(
+                'hidden xl:grid',
+                explicit && 'xl:grid-cols-[minmax(0,1fr)_22rem]',
+              )}
+            >
+              <div className="min-w-0">
                 <TaskTable
                   tasks={filtered}
                   selectedId={explicit?.id}
                   canCreate={allowCreate}
                   sort={sort}
                   dir={dir}
+                  compact={Boolean(explicit)}
                   onSort={toggleSort}
                   onSelect={selectTask}
                   filtersActive={filtersActive}
                   onClear={clearFilters}
                 />
               </div>
-              <TaskDetailPanel
-                key={explicit?.id ?? 'none'}
-                task={explicit}
-                variant="side"
-              />
+              {explicit && (
+                <div className="min-h-0 min-w-0 border-s border-hairline">
+                  <TaskDetailPanel
+                    key={explicit.id}
+                    task={explicit}
+                    variant="side"
+                  />
+                </div>
+              )}
             </div>
             <div className="xl:hidden">
               {filtered.length === 0 ? (
@@ -529,42 +540,32 @@ export function TaskCenter() {
       )}
 
       {filtersOpen && (
-        <div className="fixed inset-0 z-50 sm:hidden">
-          <button
-            type="button"
-            className="absolute inset-0 bg-ink-navy/40"
-            aria-label="סגירת סינון"
-            onClick={() => setFiltersOpen(false)}
-          />
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="סינון ומיון"
-            className="absolute inset-x-0 bottom-0 max-h-[85dvh] overflow-y-auto rounded-t-2xl border border-hairline bg-paper p-4 pb-6 shadow-xl"
-          >
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-[16px] font-semibold">סינון ומיון</h2>
-              <Button size="sm" variant="ghost" onClick={() => setFiltersOpen(false)}>
-                סגור
+        <ScreenOverlay>
+          <div className="fixed inset-0 z-[80] flex items-end bg-ink-navy/50">
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="סינון ומיון"
+              className="max-h-[85dvh] w-full overflow-y-auto rounded-t-2xl border border-hairline bg-paper p-4 pb-8 shadow-xl"
+            >
+              <div className="mb-3 flex items-center justify-between">
+                <h2 className="text-[16px] font-semibold">סינון ומיון</h2>
+                <Button size="sm" variant="ghost" onClick={() => setFiltersOpen(false)}>
+                  סגור
+                </Button>
+              </div>
+              {filterControls}
+              <Button className="mt-4 w-full" onClick={() => setFiltersOpen(false)}>
+                הצגת {filtered.length} משימות
               </Button>
             </div>
-            {filterControls}
-            <Button className="mt-4 w-full" onClick={() => setFiltersOpen(false)}>
-              הצגת {filtered.length} משימות
-            </Button>
           </div>
-        </div>
+        </ScreenOverlay>
       )}
 
       {!wide && explicit && (
-        <div className="fixed inset-0 z-50 xl:hidden">
-          <button
-            type="button"
-            className="absolute inset-0 bg-ink-navy/40"
-            aria-label="סגירת פרטי המשימה"
-            onClick={() => updateParams({ task: null })}
-          />
-          <div className="absolute inset-x-0 bottom-0 top-8 overflow-hidden rounded-t-2xl border border-hairline bg-paper shadow-xl">
+        <ScreenOverlay>
+          <div className="fixed inset-0 z-[80] bg-paper">
             <TaskDetailPanel
               key={explicit.id}
               task={explicit}
@@ -572,10 +573,21 @@ export function TaskCenter() {
               onClose={() => updateParams({ task: null })}
             />
           </div>
-        </div>
+        </ScreenOverlay>
       )}
     </div>
   )
+}
+
+function ScreenOverlay({ children }: { children: ReactNode }) {
+  useEffect(() => {
+    const previous = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = previous
+    }
+  }, [])
+  return createPortal(children, document.body)
 }
 
 function FilterControls({
@@ -866,12 +878,18 @@ function Select({
   )
 }
 
+const fullColumns =
+  'grid-cols-[minmax(0,1.7fr)_minmax(0,0.7fr)_minmax(0,0.8fr)_minmax(0,0.7fr)_minmax(0,0.75fr)_minmax(0,0.75fr)_minmax(0,0.6fr)_minmax(0,0.65fr)]'
+const compactColumns =
+  'grid-cols-[minmax(0,1.8fr)_minmax(0,0.8fr)_minmax(0,0.75fr)_minmax(0,0.65fr)]'
+
 function TaskTable({
   tasks,
   selectedId,
   canCreate,
   sort,
   dir,
+  compact = false,
   onSort,
   onSelect,
   filtersActive,
@@ -882,6 +900,7 @@ function TaskTable({
   canCreate: boolean
   sort: TaskSortKey
   dir: SortDir
+  compact?: boolean
   onSort: (key: TaskSortKey) => void
   onSelect: (task: Task) => void
   filtersActive: boolean
@@ -897,21 +916,34 @@ function TaskTable({
     )
   }
 
+  const columns = compact ? compactColumns : fullColumns
+
   return (
     <div className="overflow-x-auto">
-      <div className="min-w-[980px]">
+      <div className="min-w-0">
         <div
-          className="grid grid-cols-[minmax(220px,1.5fr)_110px_120px_100px_110px_110px_100px_110px] gap-2 border-b border-hairline bg-cloud/80 px-4 py-2.5 text-[12px] font-semibold text-slate-gray"
+          className={cn(
+            'grid gap-2 border-b border-hairline bg-cloud/80 px-4 py-2.5 text-[12px] font-semibold text-slate-gray',
+            columns,
+          )}
           role="row"
         >
           <SortHeader label="משימה" sortKey="created" active={sort} dir={dir} onSort={onSort} />
           <span>אדם</span>
-          <span>יחידה</span>
-          <span>סטטוס</span>
-          <span>אחראי</span>
-          <span>ממתין ל</span>
+          {compact ? (
+            <span>סטטוס</span>
+          ) : (
+            <>
+              <span>יחידה</span>
+              <span>סטטוס</span>
+              <span>אחראי</span>
+              <span>ממתין ל</span>
+            </>
+          )}
           <SortHeader label="יעד" sortKey="due" active={sort} dir={dir} onSort={onSort} />
-          <SortHeader label="עדכון" sortKey="updated" active={sort} dir={dir} onSort={onSort} />
+          {!compact && (
+            <SortHeader label="עדכון" sortKey="updated" active={sort} dir={dir} onSort={onSort} />
+          )}
         </div>
         <ul>
           {tasks.map((task) => {
@@ -926,7 +958,8 @@ function TaskTable({
                   onClick={() => onSelect(task)}
                   aria-pressed={selectedId === task.id}
                   className={cn(
-                    'data-row grid w-full cursor-pointer grid-cols-[minmax(220px,1.5fr)_110px_120px_100px_110px_110px_100px_110px] items-center gap-2 border-b border-hairline px-4 py-3.5 text-start hover:bg-soft-cyan',
+                    'data-row grid w-full cursor-pointer items-center gap-2 border-b border-hairline px-4 py-3.5 text-start hover:bg-soft-cyan',
+                    columns,
                     selectedId === task.id && 'bg-info-wash',
                   )}
                 >
@@ -943,13 +976,20 @@ function TaskTable({
                       {task.title}
                     </span>
                   </span>
-                  <span className="truncate text-[12px] text-slate-gray">
+                  <span className="min-w-0 truncate text-[12px] text-slate-gray">
                     {member?.name ?? '—'}
+                    {compact ? (
+                      <span className="mt-0.5 block truncate text-[11px] text-mist-gray">
+                        משפחת {unit?.familyName ?? '—'}
+                      </span>
+                    ) : null}
                   </span>
-                  <span className="truncate text-[12px] text-slate-gray">
-                    משפחת {unit?.familyName ?? '—'}
-                  </span>
-                  <span className="text-[12px]">
+                  {!compact && (
+                    <span className="min-w-0 truncate text-[12px] text-slate-gray">
+                      משפחת {unit?.familyName ?? '—'}
+                    </span>
+                  )}
+                  <span className="min-w-0 text-[12px]">
                     <Badge tone={task.status === 'done' || task.status === 'closed' ? 'success' : task.status === 'waiting' ? 'warning' : 'info'}>
                       {statusLabel[task.status]}
                     </Badge>
@@ -964,18 +1004,24 @@ function TaskTable({
                       </span>
                     )}
                   </span>
-                  <span className="truncate text-[12px] text-slate-gray">
-                    {owner?.name ?? '—'}
-                  </span>
-                  <span className="truncate text-[12px] text-slate-gray">
-                    {waiting?.name ?? '—'}
-                  </span>
+                  {!compact && (
+                    <>
+                      <span className="min-w-0 truncate text-[12px] text-slate-gray">
+                        {owner?.name ?? '—'}
+                      </span>
+                      <span className="min-w-0 truncate text-[12px] text-slate-gray">
+                        {waiting?.name ?? '—'}
+                      </span>
+                    </>
+                  )}
                   <span className="text-[12px] text-mist-gray">
                     {task.dueDate ? formatDateHe(task.dueDate) : '—'}
                   </span>
-                  <span className="text-[12px] text-mist-gray">
-                    {formatRelativeHe(task.updatedAt)}
-                  </span>
+                  {!compact && (
+                    <span className="text-[12px] text-mist-gray">
+                      {formatRelativeHe(task.updatedAt)}
+                    </span>
+                  )}
                 </button>
               </li>
             )
