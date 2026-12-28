@@ -57,8 +57,10 @@ function resolveUser(userId: string): User {
   return u
 }
 
-export async function fetchTasks(): Promise<Task[]> {
-  return structuredClone(tasksStore)
+export async function fetchTasks(viewerId?: string): Promise<Task[]> {
+  if (!viewerId) return structuredClone(tasksStore)
+  const viewer = resolveUser(viewerId)
+  return structuredClone(tasksStore.filter((task) => canViewTask(viewer, task)))
 }
 
 export async function fetchTask(
@@ -140,6 +142,9 @@ export async function updateTaskStatus(
       throw new Error('אין הרשאה לשנות סטטוס')
     }
     if (!canViewTask(actor, task)) throw new Error('אין הרשאה למשימה')
+  }
+  if (!options?.viaClose) {
+    throw new Error('בחירת סטטוס ממתינה להכרעה 12')
   }
   const terminal = status === 'done' || status === 'closed'
   tasksStore = tasksStore.map((t) =>
@@ -385,8 +390,8 @@ export async function fetchFamilyRequests() {
   return structuredClone(familyRequests)
 }
 
-export async function fetchUnitExtras(unitId: string, viewerId?: string) {
-  if (viewerId && !canViewUnit(resolveUser(viewerId), unitId)) {
+export async function fetchUnitExtras(unitId: string, viewerId: string) {
+  if (!canViewUnit(resolveUser(viewerId), unitId)) {
     throw new Error('אין הרשאה ליחידה')
   }
   return {
@@ -409,7 +414,8 @@ export async function createVisit(input: {
   actorUserId: string
 }): Promise<Visit> {
   const affiliation = input.activityAffiliation ?? 'routine'
-  if (!canViewUnit(resolveUser(input.actorUserId), input.unitId)) {
+  const actor = resolveUser(input.actorUserId)
+  if (actor.role !== 'matam' || !canViewUnit(actor, input.unitId)) {
     throw new Error('אין הרשאה לתעד ביקור ביחידה זו')
   }
   if (!input.summary.trim()) {

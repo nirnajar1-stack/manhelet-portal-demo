@@ -15,6 +15,7 @@ import {
   addComment,
   addObservation,
   buildTimeline,
+  canViewObservation,
   canWriteRehabMember,
   closePersonalGoal,
   getGoal,
@@ -68,8 +69,8 @@ export function RehabGoalDetail() {
 
   const timeline = useMemo(() => {
     void tick
-    return goalId ? buildTimeline(goalId) : []
-  }, [goalId, tick])
+    return goalId ? buildTimeline(goalId, actor) : []
+  }, [goalId, tick, actor])
 
   const prog = goal ? goalProgress(goal.id) : { total: 0, completed: 0, pct: 0 }
   const unit = goal ? getUnit(goal.portalUnitId) : undefined
@@ -272,6 +273,7 @@ export function RehabGoalDetail() {
       {completeStage && (
         <CompleteStageDialog
           stage={completeStage}
+          actor={actor}
           tasks={tasks}
           note={completeNote}
           setNote={setCompleteNote}
@@ -493,6 +495,7 @@ function CloseGoalPanel({
 
 function CompleteStageDialog({
   stage,
+  actor,
   tasks,
   note,
   setNote,
@@ -500,6 +503,7 @@ function CompleteStageDialog({
   onCancel,
 }: {
   stage: RehabPersonalStage
+  actor: ReturnType<typeof resolveActorFromPortalUser>
   tasks: Task[]
   note: string
   setNote: (s: string) => void
@@ -513,7 +517,10 @@ function CompleteStageDialog({
   })
   const state = getRehabState()
   const lastObs = state.observations
-    .filter((o) => o.personalStageId === stage.id)
+    .filter(
+      (o) =>
+        o.personalStageId === stage.id && canViewObservation(actor, o),
+    )
     .sort((a, b) => b.observedAt.localeCompare(a.observedAt))[0]
 
   return (
@@ -633,13 +640,18 @@ function StageWorkspace({
   void tick
   const state = getRehabState()
   const observations = state.observations
-    .filter((o) => o.personalStageId === stageId)
+    .filter(
+      (o) =>
+        o.personalStageId === stageId && canViewObservation(actor, o),
+    )
     .slice()
     .sort((a, b) => b.observedAt.localeCompare(a.observedAt))
-  const taskLinks = listTasksForStage(stageId)
+  const taskLinks = listTasksForStage(stageId).filter((link) =>
+    tasks.some((task) => task.id === link.taskId),
+  )
   const visits = listVisitsForStage(stageId)
   const events = state.stageEvents.filter((e) => e.personalStageId === stageId)
-  const goalTimeline = buildTimeline(goal.id).filter(
+  const goalTimeline = buildTimeline(goal.id, actor).filter(
     (e) => !e.personalStageId || e.personalStageId === stageId,
   )
 
@@ -1086,22 +1098,20 @@ function StageWorkspace({
                   if (openA === openB) return 0
                   return openA ? -1 : 1
                 })
+                .filter((link) => tasks.some((task) => task.id === link.taskId))
                 .map((link) => {
                   const t = tasks.find((x) => x.id === link.taskId)
+                  if (!t) return null
                   return (
                     <tr key={link.taskId}>
                       <td className="px-2 py-2">
-                        {t ? (
-                          <button
-                            type="button"
-                            className="font-medium text-signal-blue hover:underline"
-                            onClick={() => onNavigateTask(t.id)}
-                          >
-                            {t.title}
-                          </button>
-                        ) : (
-                          link.taskId
-                        )}
+                        <button
+                          type="button"
+                          className="font-medium text-signal-blue hover:underline"
+                          onClick={() => onNavigateTask(t.id)}
+                        >
+                          {t.title}
+                        </button>
                       </td>
                       <td className="px-2 py-2 text-slate-gray">
                         {t?.status ?? '—'}

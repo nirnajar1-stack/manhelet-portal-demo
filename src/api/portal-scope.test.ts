@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import {
   createVisit,
   fetchNotifications,
+  fetchTasks,
   fetchUnitExtras,
   resetMockStores,
 } from './stubs'
@@ -18,6 +19,14 @@ describe('portal scope', () => {
     expect(nir.some((item) => item.href === '/tasks/t-1001')).toBe(true)
   })
 
+  it('returns only tasks the viewer may open', async () => {
+    const dana = await fetchTasks('u-dana')
+    expect(dana.some((task) => task.id === 't-1003')).toBe(false)
+    expect(dana.some((task) => task.id === 't-1001')).toBe(true)
+    const yael = await fetchTasks('u-yael')
+    expect(yael.every((task) => task.unitId === 'unit-azulai')).toBe(true)
+  })
+
   it('rejects unit extras and visits outside the user scope', async () => {
     await expect(fetchUnitExtras('unit-cohen', 'u-yael')).rejects.toThrow(/הרשאה/)
     await expect(
@@ -26,6 +35,17 @@ describe('portal scope', () => {
         summary: 'סיכום ביקור לבדיקת הרשאה',
         visitedBy: 'יעל כ.',
         actorUserId: 'u-yael',
+      }),
+    ).rejects.toThrow(/הרשאה/)
+  })
+
+  it('does not let a government representative record a visit', async () => {
+    await expect(
+      createVisit({
+        unitId: 'unit-mizrahi',
+        summary: 'ניסיון תיעוד ביקור של נציגה',
+        visitedBy: 'דנה ל.',
+        actorUserId: 'u-dana',
       }),
     ).rejects.toThrow(/הרשאה/)
   })

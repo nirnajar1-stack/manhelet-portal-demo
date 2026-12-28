@@ -4,7 +4,7 @@ import { Panel } from '@/components/ui/card'
 import { TaskList } from '@/components/tasks/TaskList'
 import { fetchUnitExtras } from '@/api/stubs'
 import { getUnit, getUser, programs } from '@/data/mock'
-import { canViewUnit, visibleTasks } from '@/lib/access'
+import { canCreateTask, canRecordVisit, canViewUnit, visibleTasks } from '@/lib/access'
 import {
   listGoalsForMember,
   resolveActorFromPortalUser,
@@ -104,6 +104,24 @@ export function PersonFile() {
         <p className="page-lede">
           {member.relation} · משפחת {unit.familyName} · {unit.region}
         </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {canCreateTask(currentUser) && (
+            <Link
+              to={`/tasks/new?unitId=${unit.id}&memberId=${member.id}`}
+              className="inline-flex min-h-10 items-center rounded-md bg-ink-navy px-3 text-[13px] font-semibold text-paper"
+            >
+              משימה חדשה לאדם
+            </Link>
+          )}
+          {canRecordVisit(currentUser) && (
+            <Link
+              to={`/units/${unit.id}?tab=visits&action=visit&memberId=${member.id}`}
+              className="inline-flex min-h-10 items-center rounded-md border border-hairline px-3 text-[13px] font-semibold text-ink-navy"
+            >
+              תיעוד ביקור
+            </Link>
+          )}
+        </div>
       </div>
 
       <Panel>

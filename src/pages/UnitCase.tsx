@@ -12,7 +12,7 @@ import { Textarea } from '@/components/ui/input'
 import { TaskList } from '@/components/tasks/TaskList'
 import { createVisit, fetchUnitExtras } from '@/api/stubs'
 import { getUnit, getUser } from '@/data/mock'
-import { canCreateTask, canViewUnit, visibleTasks } from '@/lib/access'
+import { canCreateTask, canRecordVisit, canViewUnit, visibleTasks } from '@/lib/access'
 import { isOverdue } from '@/lib/task-queue'
 import { formatRelativeHe, cn } from '@/lib/utils'
 import { useApp } from '@/state/AppContext'
@@ -289,6 +289,7 @@ export function UnitCase() {
             ביקורים — כולל שיוך שיקום אופציונלי לשלב אישי של בן המשפחה הראשי.
             אין קישור אוטומטי לכל משתתפי הביקור.
           </AssumptionBanner>
+          {canRecordVisit(currentUser) ? (
           <Panel className="space-y-4">
             <h2 className="text-[17px] font-semibold tracking-tight">
               תיעוד ביקור{action === 'visit' ? ' · פעולה מהירה' : ''}
@@ -406,6 +407,11 @@ export function UnitCase() {
               שמירת ביקור
             </Button>
           </Panel>
+          ) : (
+            <AssumptionBanner>
+              תיעוד ביקור זמין למת״ם. נציג צופה בביקורים שכבר נרשמו.
+            </AssumptionBanner>
+          )}
           <Panel className="!p-0 overflow-hidden">
             <ul className="divide-y divide-hairline">
               {visits.map((v) => {

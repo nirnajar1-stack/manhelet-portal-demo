@@ -65,6 +65,21 @@ export function assertCanWriteMember(actor: RehabWorkflowActor, memberId: string
   }
 }
 
+/** Government representatives see only observations already marked shared or externally allowed. */
+export function canViewObservation(
+  actor: RehabWorkflowActor,
+  observation: { visibility: ObservationVisibility },
+) {
+  if (actor.role === 'matam' || actor.role === 'companion') return true
+  if (actor.role === 'gov') {
+    return (
+      observation.visibility === 'shared' ||
+      observation.visibility === 'external_allowed'
+    )
+  }
+  return false
+}
+
 export function canWriteRehabMember(actor: RehabWorkflowActor, memberId: string) {
   try {
     assertCanWriteMember(actor, memberId)
@@ -725,7 +740,7 @@ export function createBankTemplate(input: {
   return tmpl
 }
 
-export function buildTimeline(goalId: string) {
+export function buildTimeline(goalId: string, actor?: RehabWorkflowActor) {
   const stages = getStagesForGoal(goalId)
   const stageIds = new Set(stages.map((s) => s.id))
   const events: Array<{
@@ -757,7 +772,11 @@ export function buildTimeline(goalId: string) {
       personalStageId: e.personalStageId,
     })
   }
-  for (const o of state.observations.filter((x) => stageIds.has(x.personalStageId))) {
+  for (const o of state.observations.filter(
+    (x) =>
+      stageIds.has(x.personalStageId) &&
+      (!actor || canViewObservation(actor, x)),
+  )) {
     events.push({
       id: o.id,
       occurredAt: o.observedAt,
@@ -770,6 +789,7 @@ export function buildTimeline(goalId: string) {
   for (const c of state.comments) {
     const o = state.observations.find((x) => x.id === c.observationId)
     if (!o || !stageIds.has(o.personalStageId)) continue
+    if (actor && !canViewObservation(actor, o)) continue
     events.push({
       id: c.id,
       occurredAt: c.createdAt,

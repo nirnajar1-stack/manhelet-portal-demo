@@ -4,6 +4,8 @@ import {
   addBankStageViaNewVersion,
   addComment,
   addObservation,
+  buildTimeline,
+  canViewObservation,
   clearTaskRehabOnMemberChange,
   closePersonalGoal,
   createRehabVisit,
@@ -245,5 +247,33 @@ describe('portal rehab workflow service', () => {
         visibility: 'shared',
       }),
     ).toThrow(/הרשאת כתיבה/)
+  })
+
+  it('hides internal observations from a government representative', () => {
+    const dana = resolveActorFromPortalUser({
+      id: 'u-dana',
+      name: 'דנה ל.',
+      role: 'molecule',
+      affiliatedUnitIds: ['unit-cohen', 'unit-biton', 'unit-mizrahi'],
+    })
+    const nir = resolveActorFromPortalUser({
+      id: 'u-nir',
+      name: 'ניר נ.',
+      role: 'matam',
+    })
+    expect(
+      canViewObservation(dana, { visibility: 'internal' }),
+    ).toBe(false)
+    expect(canViewObservation(dana, { visibility: 'shared' })).toBe(true)
+    expect(canViewObservation(nir, { visibility: 'internal' })).toBe(true)
+    const timeline = buildTimeline('pg-dan-emp', dana)
+    expect(timeline.some((event) => event.titleHe.includes('מיפוי כישורים'))).toBe(
+      false,
+    )
+    expect(
+      buildTimeline('pg-dan-emp', nir).some((event) =>
+        event.titleHe.includes('מיפוי כישורים'),
+      ),
+    ).toBe(true)
   })
 })

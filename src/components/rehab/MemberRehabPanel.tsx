@@ -11,6 +11,7 @@ import {
   livingStoryBlurbHe,
 } from '@/data/living-demo'
 import {
+  canViewObservation,
   canWriteRehabMember,
   getRehabState,
   getStagesForGoal,
@@ -27,6 +28,7 @@ import {
   type PersonalGoalMgmtStatus,
   type RehabDomain,
   type RehabPersonalGoal,
+  type RehabWorkflowActor,
 } from '@/types/rehab-workflow'
 import { useApp } from '@/state/AppContext'
 import type { FamilyMember } from '@/types'
@@ -100,7 +102,8 @@ export function MemberRehabPanel({ unitId, members, initialMemberId }: Props) {
       return (
         goal?.portalMemberId === memberId &&
         o.kind === 'blocker' &&
-        goal.mgmtStatus === 'active'
+        goal.mgmtStatus === 'active' &&
+        canViewObservation(actor, o)
       )
     }).length
     return {
@@ -115,7 +118,7 @@ export function MemberRehabPanel({ unitId, members, initialMemberId }: Props) {
           .at(-1)
           ?.slice(0, 10) ?? '—',
     }
-  }, [goals, memberId])
+  }, [goals, memberId, actor])
 
   const owners = useMemo(() => {
     const set = new Set<string>()
@@ -297,10 +300,16 @@ export function MemberRehabPanel({ unitId, members, initialMemberId }: Props) {
           <GoalSection
             title="מטרות פעילות"
             goals={activeGoals}
+            actor={actor}
             empty="אין מטרות פעילות התואמות לסינון."
           />
           {pausedGoals.length > 0 && (
-            <GoalSection title="מטרות מושהות" goals={pausedGoals} muted />
+            <GoalSection
+              title="מטרות מושהות"
+              goals={pausedGoals}
+              actor={actor}
+              muted
+            />
           )}
           {(completedGoals.length > 0 ||
             goals.some(
@@ -320,6 +329,7 @@ export function MemberRehabPanel({ unitId, members, initialMemberId }: Props) {
                 <GoalSection
                   title=""
                   goals={completedGoals}
+                  actor={actor}
                   muted
                   empty="אין מטרות שהושלמו בסינון הנוכחי."
                 />
@@ -350,11 +360,13 @@ export function MemberRehabPanel({ unitId, members, initialMemberId }: Props) {
 function GoalSection({
   title,
   goals,
+  actor,
   empty,
   muted,
 }: {
   title: string
   goals: RehabPersonalGoal[]
+  actor: RehabWorkflowActor
   empty?: string
   muted?: boolean
 }) {
@@ -365,7 +377,7 @@ function GoalSection({
       )}
       <div className="grid gap-4 md:grid-cols-2">
         {goals.map((g) => (
-          <GoalCard key={g.id} goal={g} muted={muted} />
+          <GoalCard key={g.id} goal={g} actor={actor} muted={muted} />
         ))}
       </div>
       {goals.length === 0 && empty && (
@@ -377,9 +389,11 @@ function GoalSection({
 
 function GoalCard({
   goal,
+  actor,
   muted,
 }: {
   goal: RehabPersonalGoal
+  actor: RehabWorkflowActor
   muted?: boolean
 }) {
   const prog = goalProgress(goal.id)
@@ -389,7 +403,11 @@ function GoalCard({
     stages.find((s) => s.status === 'paused')
   const state = getRehabState()
   const lastObs = state.observations
-    .filter((o) => stages.some((s) => s.id === o.personalStageId))
+    .filter(
+      (o) =>
+        stages.some((s) => s.id === o.personalStageId) &&
+        canViewObservation(actor, o),
+    )
     .sort((a, b) => b.observedAt.localeCompare(a.observedAt))[0]
   const blocker = lastObs?.kind === 'blocker'
 

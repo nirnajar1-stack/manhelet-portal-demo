@@ -105,8 +105,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const refreshTasks = useCallback(async () => {
-    setTasks(await fetchTasks())
-  }, [])
+    setTasks(await fetchTasks(currentUser.id))
+  }, [currentUser.id])
 
   const setRole = useCallback((role: UserRole) => {
     const u = users.find((x) => x.id === roleDefaultUser[role])

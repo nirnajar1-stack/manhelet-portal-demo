@@ -25,7 +25,7 @@ import {
 import { formatDateHe, formatRelativeHe, cn } from '@/lib/utils'
 import { useApp } from '@/state/AppContext'
 import { getStage, getGoal } from '@/lib/rehab-workflow/store'
-import type { ChatterMessage, ChatterVisibility, Task, TaskStatus } from '@/types'
+import type { ChatterMessage, ChatterVisibility, Task } from '@/types'
 
 export function TaskDetail() {
   const { taskId } = useParams()
@@ -33,11 +33,9 @@ export function TaskDetail() {
     getTask,
     loadChatter,
     addChatter,
-    changeStatus,
     toggleNeedsAttention,
     closeTask,
     currentUser,
-    refreshTasks,
     markRepliesSeen,
   } = useApp()
   const [task, setTask] = useState<Task | null>(null)
@@ -121,15 +119,6 @@ export function TaskDetail() {
     await addChatter(task.id, body.trim(), visibility)
     setBody('')
     setMessages(await loadChatter(task.id))
-    const t = await getTask(task.id)
-    setTask(t ?? null)
-  }
-
-  async function onStatus(status: TaskStatus) {
-    if (!task) return
-    if (task.status === 'done' || task.status === 'closed') return
-    await changeStatus(task.id, status)
-    await refreshTasks()
     const t = await getTask(task.id)
     setTask(t ?? null)
   }
@@ -236,15 +225,6 @@ export function TaskDetail() {
           <div className="flex flex-wrap gap-2">
             {isMatam ? (
               <>
-                {!isTerminal && (
-                  <Button
-                    size="sm"
-                    className="min-h-10"
-                    onClick={() => onStatus('in_progress')}
-                  >
-                    עדכון סטטוס
-                  </Button>
-                )}
                 {canCloseTask(currentUser) && !isTerminal && (
                   <Button
                     size="sm"
@@ -270,6 +250,11 @@ export function TaskDetail() {
             ) : (
               <AssumptionBanner>
                 כמולקולה ניתן להגיב — ללא שינוי סטטוס או סגירה.
+              </AssumptionBanner>
+            )}
+            {isMatam && !isTerminal && (
+              <AssumptionBanner>
+                בחירת סטטוס, שיוך גורם מטפל, עריכה וביטול ממתינים להכרעה 12.
               </AssumptionBanner>
             )}
           </div>

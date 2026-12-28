@@ -47,6 +47,9 @@ describe('task action permissions', () => {
       updateTaskStatus('t-1001', 'in_progress', { actorId: 'u-dana' }),
     ).rejects.toThrow(/אין הרשאה לשנות סטטוס/)
     await expect(
+      updateTaskStatus('t-1001', 'in_progress', { actorId: 'u-nir' }),
+    ).rejects.toThrow(/הכרעה 12/)
+    await expect(
       setTaskNeedsAttention('t-1001', false, 'u-dana'),
     ).rejects.toThrow(/אין הרשאה/)
   })

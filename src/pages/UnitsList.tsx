@@ -104,11 +104,16 @@ export function UnitsList() {
                 : intent === 'rehab'
                   ? `/units/${u.id}?tab=rehab&action=rehab`
                   : `/units/${u.id}`
+            const matched = searchQuery.trim()
+              ? u.members.filter((member) =>
+                  member.name.includes(searchQuery.trim()),
+                )
+              : []
             return (
-              <li key={u.id}>
+              <li key={u.id} className="px-4 py-3 sm:px-5">
                 <Link
                   to={href}
-                  className="data-row flex flex-col gap-2 px-4 py-3 transition-colors duration-150 hover:bg-soft-cyan sm:flex-row sm:items-center sm:justify-between sm:px-5"
+                  className="data-row flex flex-col gap-2 transition-colors duration-150 hover:bg-soft-cyan sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -122,7 +127,8 @@ export function UnitsList() {
                     </div>
                     <p className="mt-1 text-[13px] text-slate-gray">{u.summary}</p>
                     <p className="mt-1 text-[12px] text-mist-gray">
-                      פעילות אחרונה · {formatRelativeHe(u.lastActivityAt)}
+                      {u.members.length} בני משפחה · פעילות אחרונה ·{' '}
+                      {formatRelativeHe(u.lastActivityAt)}
                     </p>
                   </div>
                   <div className="flex gap-4 text-[13px] sm:text-end">
@@ -139,7 +145,14 @@ export function UnitsList() {
                     </div>
                     <div>
                       <div
-                        className={`font-semibold tabular-nums ${u.overdueTasks ? 'text-danger' : ''}`}
+                        className={`font-semibold tabular-nums ${
+                          visibleTasks(
+                            currentUser,
+                            tasks.filter((task) => task.unitId === u.id),
+                          ).some((task) => isOverdue(task))
+                            ? 'text-danger'
+                            : ''
+                        }`}
                       >
                         {
                           visibleTasks(
@@ -152,6 +165,15 @@ export function UnitsList() {
                     </div>
                   </div>
                 </Link>
+                {matched.map((member) => (
+                  <Link
+                    key={member.id}
+                    to={`/units/${u.id}/people/${member.id}`}
+                    className="mt-1 inline-flex text-[12px] font-semibold text-signal-blue hover:underline"
+                  >
+                    פתיחת תיק {member.name}
+                  </Link>
+                ))}
               </li>
             )
           })}
