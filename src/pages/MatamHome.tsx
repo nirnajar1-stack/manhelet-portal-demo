@@ -269,7 +269,7 @@ export function MatamHome() {
 
       {!metric && (
         <div
-          className="flex min-w-0 gap-1.5 overflow-x-auto border-b border-hairline px-3 py-2.5 sm:gap-1 sm:px-4 sm:py-2"
+          className="flex min-w-0 max-w-full gap-1.5 overflow-x-auto overscroll-x-contain border-b border-hairline px-3 py-2.5 sm:gap-1 sm:px-4 sm:py-2"
           role="tablist"
           aria-label="סינון משימות"
         >

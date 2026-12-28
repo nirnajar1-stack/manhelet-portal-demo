@@ -3,8 +3,12 @@ import { Link, useParams } from 'react-router-dom'
 import { Panel } from '@/components/ui/card'
 import { TaskList } from '@/components/tasks/TaskList'
 import { fetchUnitExtras } from '@/api/stubs'
-import { getUnit } from '@/data/mock'
+import { getUnit, getUser, programs } from '@/data/mock'
 import { canViewUnit, visibleTasks } from '@/lib/access'
+import {
+  listGoalsForMember,
+  resolveActorFromPortalUser,
+} from '@/lib/rehab-workflow/store'
 import { formatDateHe } from '@/lib/utils'
 import { useApp } from '@/state/AppContext'
 import type { Visit } from '@/types'
@@ -26,7 +30,13 @@ export function PersonFile() {
     if (!unitId || !allowed) return
     void fetchUnitExtras(unitId, currentUser.id)
       .then((extras) => {
-        setVisits(extras.visits.filter((visit) => visit.memberId === memberId))
+        setVisits(
+          extras.visits.filter(
+            (visit) =>
+              visit.memberId === memberId ||
+              visit.participantMemberIds?.includes(memberId ?? ''),
+          ),
+        )
         setLoadError(null)
       })
       .catch((err: Error) => setLoadError(err.message))
@@ -39,6 +49,15 @@ export function PersonFile() {
       tasks.filter((task) => task.unitId === unitId && task.memberId === memberId),
     )
   }, [tasks, unitId, memberId, currentUser])
+
+  const goals = useMemo(() => {
+    if (!memberId || !allowed) return []
+    try {
+      return listGoalsForMember(memberId, resolveActorFromPortalUser(currentUser))
+    } catch {
+      return []
+    }
+  }, [memberId, allowed, currentUser])
 
   if (!unit || !member) {
     return <p className="text-slate-gray">האדם לא נמצא בתיק.</p>
@@ -56,6 +75,16 @@ export function PersonFile() {
     )
   }
 
+  const matam = getUser(unit.matamId)
+  const registrations = programs.flatMap((program) => {
+    const participant = program.participants?.find((item) => item.name === member.name)
+    const unitStatus = program.unitStatuses?.find(
+      (item) => item.familyName === unit.familyName,
+    )
+    if (!participant && !unitStatus) return []
+    return [{ program, participant, unitStatus }]
+  })
+
   return (
     <div className="page-stack">
       <div className="text-[12px] text-slate-gray">
@@ -69,56 +98,139 @@ export function PersonFile() {
         <span className="mx-1">/</span>
         <span>{member.name}</span>
       </div>
+
       <div>
         <h1 className="page-title">{member.name}</h1>
         <p className="page-lede">
           {member.relation} · משפחת {unit.familyName} · {unit.region}
         </p>
-        {member.phone ? (
-          <a
-            href={`tel:${member.phone}`}
-            className="mt-2 inline-flex min-h-11 items-center text-[14px] font-semibold text-signal-blue hover:underline"
-          >
-            חיוג {member.phone}
-          </a>
-        ) : (
-          <p className="mt-2 text-[13px] text-mist-gray">אין טלפון בתיק</p>
-        )}
       </div>
+
+      <Panel>
+        <h2 className="mb-3 text-[16px] font-semibold">פרטים ושיוך</h2>
+        <dl className="grid gap-2 text-[14px] sm:grid-cols-2">
+          <div>
+            <dt className="text-[12px] text-mist-gray">קרבה</dt>
+            <dd>{member.relation}</dd>
+          </div>
+          <div>
+            <dt className="text-[12px] text-mist-gray">טלפון</dt>
+            <dd>
+              {member.phone ? (
+                <a className="font-semibold text-signal-blue hover:underline" href={`tel:${member.phone}`}>
+                  {member.phone}
+                </a>
+              ) : (
+                'אין טלפון בתיק'
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-[12px] text-mist-gray">יחידת טיפול</dt>
+            <dd>
+              <Link className="font-semibold text-signal-blue hover:underline" to={`/units/${unit.id}`}>
+                משפחת {unit.familyName}
+              </Link>
+            </dd>
+          </div>
+          <div>
+            <dt className="text-[12px] text-mist-gray">מת״ם אחראי</dt>
+            <dd>{matam?.name ?? 'לא צוין'}</dd>
+          </div>
+        </dl>
+        <p className="mt-3 text-[13px] text-slate-gray">
+          שיוך מלווה ליחידה ממתין להכרעה 07. אחראי מטרת השיקום מוצג ליד כל מטרה.
+        </p>
+      </Panel>
+
+      <Panel className="!p-0 overflow-hidden">
+        <div className="border-b border-hairline px-4 py-3">
+          <h2 className="text-[16px] font-semibold">מטרות שיקום</h2>
+        </div>
+        {goals.length === 0 ? (
+          <p className="px-4 py-4 text-[13px] text-slate-gray">אין מטרת שיקום לאדם זה</p>
+        ) : (
+          <ul className="divide-y divide-hairline">
+            {goals.map((goal) => (
+              <li key={goal.id}>
+                <Link
+                  to={`/rehab/goals/${goal.id}`}
+                  className="block px-4 py-3 hover:bg-soft-cyan"
+                >
+                  <div className="font-semibold text-signal-blue">{goal.nameHe}</div>
+                  <div className="text-[12px] text-slate-gray">
+                    אחראי {goal.ownerNameHe} · {goal.mgmtStatus}
+                  </div>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Panel>
+
+      <Panel>
+        <h2 className="mb-3 text-[16px] font-semibold">תוכניות והטבות</h2>
+        {registrations.length === 0 ? (
+          <p className="text-[13px] text-slate-gray">
+            אין רשומת זכאות אישית בנתוני האבטיפוס לאדם זה.
+          </p>
+        ) : (
+          <ul className="space-y-2">
+            {registrations.map(({ program, participant, unitStatus }) => (
+              <li key={program.id}>
+                <Link to="/programs" className="font-semibold text-signal-blue hover:underline">
+                  {program.title}
+                </Link>
+                <p className="text-[12px] text-slate-gray">
+                  {participant
+                    ? `משתתף: ${participant.status ?? participant.action ?? 'רשום'}`
+                    : `סטטוס היחידה: ${unitStatus?.status}`}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Panel>
+
       <Panel className="!p-0 overflow-hidden">
         <div className="border-b border-hairline px-4 py-3">
           <h2 className="text-[16px] font-semibold">משימות של {member.name}</h2>
         </div>
         <TaskList tasks={personTasks} empty="אין משימות גלויות לאדם זה" />
       </Panel>
+
       <Panel>
-        <h2 className="mb-3 text-[16px] font-semibold">ביקורים</h2>
+        <h2 className="mb-3 text-[16px] font-semibold">היסטוריית פעילות</h2>
         {loadError && (
           <p className="text-[13px] text-danger" role="alert">
             {loadError}
           </p>
         )}
-        {visits.length === 0 && !loadError ? (
-          <p className="text-[13px] text-slate-gray">אין ביקורים משויכים לאדם זה</p>
-        ) : (
-          <ul className="space-y-3">
-            {visits.map((visit) => (
-              <li key={visit.id}>
-                <div className="text-[12px] text-mist-gray">
-                  {formatDateHe(visit.date)} · {visit.visitedBy}
-                </div>
-                <p className="text-[14px]">{visit.summary}</p>
-              </li>
-            ))}
-          </ul>
-        )}
+        <ul className="space-y-3">
+          {personTasks.map((task) => (
+            <li key={task.id}>
+              <Link to={`/tasks/${task.id}`} className="font-semibold text-signal-blue hover:underline">
+                {task.number} · {task.title}
+              </Link>
+              <div className="text-[12px] text-mist-gray">{formatDateHe(task.updatedAt)}</div>
+            </li>
+          ))}
+          {visits.map((visit) => (
+            <li key={visit.id}>
+              <Link
+                to={`/units/${unit.id}/visits/${visit.id}`}
+                className="font-semibold text-signal-blue hover:underline"
+              >
+                ביקור · {visit.summary}
+              </Link>
+              <div className="text-[12px] text-mist-gray">{formatDateHe(visit.date)}</div>
+            </li>
+          ))}
+          {personTasks.length === 0 && visits.length === 0 && !loadError && (
+            <li className="text-[13px] text-slate-gray">אין פעילות משויכת</li>
+          )}
+        </ul>
       </Panel>
-      <Link
-        to={`/units/${unit.id}?tab=rehab&memberId=${member.id}`}
-        className="inline-flex min-h-11 items-center text-[14px] font-semibold text-signal-blue hover:underline"
-      >
-        תהליך השיקום של {member.name}
-      </Link>
     </div>
   )
 }

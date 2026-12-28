@@ -11,7 +11,7 @@ import { Panel } from '@/components/ui/card'
 import { Textarea } from '@/components/ui/input'
 import { TaskList } from '@/components/tasks/TaskList'
 import { createVisit, fetchUnitExtras } from '@/api/stubs'
-import { getUnit } from '@/data/mock'
+import { getUnit, getUser } from '@/data/mock'
 import { canCreateTask, canViewUnit, visibleTasks } from '@/lib/access'
 import { isOverdue } from '@/lib/task-queue'
 import { formatRelativeHe, cn } from '@/lib/utils'
@@ -129,6 +129,12 @@ export function UnitCase() {
           <p className="meta-xs-hide mt-1.5 text-[11px] text-mist-gray">
             פעילות אחרונה · {formatRelativeHe(unit.lastActivityAt)}
           </p>
+          <p className="mt-1 text-[13px] text-slate-gray">
+            מת״ם אחראי: {getUser(unit.matamId)?.name ?? 'לא צוין'}
+          </p>
+          <p className="mt-1 text-[13px] text-slate-gray">
+            שיוך מלווה ליחידה ממתין להכרעה 07.
+          </p>
         </div>
         {canCreateTask(currentUser) && (
           <Button
@@ -217,6 +223,41 @@ export function UnitCase() {
             </ul>
           </Panel>
         </div>
+      )}
+
+      {tab === 'overview' && (
+        <Panel>
+          <h2 className="mb-3 text-[16px] font-semibold">פעילות אחרונה</h2>
+          <ul className="space-y-2">
+            {unitTasks.slice(0, 5).map((task) => (
+              <li key={task.id}>
+                <Link className="text-signal-blue hover:underline" to={`/tasks/${task.id}`}>
+                  {task.number} · {task.title}
+                </Link>
+              </li>
+            ))}
+            {visits.slice(0, 3).map((visit) => (
+              <li key={visit.id}>
+                <Link
+                  className="text-signal-blue hover:underline"
+                  to={`/units/${unit.id}/visits/${visit.id}`}
+                >
+                  ביקור · {visit.summary}
+                </Link>
+              </li>
+            ))}
+            {unit.members.map((member) => (
+              <li key={member.id}>
+                <Link
+                  className="text-signal-blue hover:underline"
+                  to={`/units/${unit.id}/people/${member.id}`}
+                >
+                  {member.name}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Panel>
       )}
 
       {tab === 'members' && (
@@ -377,6 +418,12 @@ export function UnitCase() {
                   : undefined
                 return (
                   <li key={v.id} className="px-5 py-4 sm:px-6">
+                    <Link
+                      to={`/units/${unit.id}/visits/${v.id}`}
+                      className="text-[13px] font-semibold text-signal-blue hover:underline"
+                    >
+                      פתיחת פרטי הביקור
+                    </Link>
                     <div className="text-[12px] text-mist-gray">
                       {v.date} · {v.visitedBy}
                       {v.activityAffiliation === 'rehab' ? ' · שיקום' : ''}

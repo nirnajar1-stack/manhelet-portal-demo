@@ -95,33 +95,37 @@ export function MoleculeHome() {
       </div>
 
       {mode === 'ops' ? (
-        <Panel className="!p-0 overflow-hidden">
-          <div className="border-b border-hairline px-4 py-4 sm:px-6">
-            <h2 className="text-[20px] font-semibold">משימות לטיפול</h2>
-            <p className="mt-1 text-[13px] text-slate-gray">
-              רכיבים משותפים עם מת״ם · ללא פעולות סטטוס · לפי שיוך יחידות
-            </p>
-          </div>
-          <TaskList
-            tasks={waitingOnMe}
-            empty="אין משימות שממתינות למענה שלך כרגע"
-          />
-          <div className="border-t border-hairline px-4 py-4 sm:px-6">
-            <h2 className="text-[18px] font-semibold">משימות אחרות שאני מעורב בהן</h2>
-          </div>
-          <TaskList
-            tasks={open.filter((task) => !waitingOnMe.some((item) => item.id === task.id))}
-            empty="אין משימות נוספות"
-          />
-          <div className="border-t border-hairline px-4 py-3">
-            <Link
-              to="/tasks"
-              className="text-[14px] font-semibold text-signal-blue hover:underline"
-            >
-              לכל המשימות
-            </Link>
-          </div>
-        </Panel>
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Panel className="!p-0 overflow-hidden">
+            <div className="border-b border-hairline px-4 py-4 sm:px-6">
+              <h2 className="text-[20px] font-semibold">ממתינות למענה שלי</h2>
+              <p className="mt-1 text-[13px] text-slate-gray">
+                משימות שבהן אני הגורם הממתין. מענה בערוץ המשותף בלבד.
+              </p>
+            </div>
+            <TaskList
+              tasks={waitingOnMe}
+              empty="אין משימות שממתינות למענה שלך כרגע"
+            />
+          </Panel>
+          <Panel className="!p-0 overflow-hidden">
+            <div className="border-b border-hairline px-4 py-4 sm:px-6">
+              <h2 className="text-[20px] font-semibold">משימות אחרות שאני מעורב בהן</h2>
+            </div>
+            <TaskList
+              tasks={open.filter((task) => !waitingOnMe.some((item) => item.id === task.id))}
+              empty="אין משימות נוספות"
+            />
+            <div className="border-t border-hairline px-4 py-3">
+              <Link
+                to="/tasks"
+                className="text-[14px] font-semibold text-signal-blue hover:underline"
+              >
+                לכל המשימות
+              </Link>
+            </div>
+          </Panel>
+        </div>
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
           <Panel className="!p-0 overflow-hidden">

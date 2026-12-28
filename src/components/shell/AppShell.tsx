@@ -603,8 +603,11 @@ export function AppShell() {
 
 function hidesFloatingAction(pathname: string) {
   return (
+    pathname === '/' ||
     pathname === '/tasks' ||
     pathname.startsWith('/tasks/') ||
+    pathname === '/units' ||
+    pathname.startsWith('/units/') ||
     pathname.startsWith('/rehab/goals/')
   )
 }

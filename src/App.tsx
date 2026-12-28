@@ -17,6 +17,7 @@ import { Programs } from '@/pages/Programs'
 import { TaskCenter } from '@/pages/TaskCenter'
 import { TaskDetail } from '@/pages/TaskDetail'
 import { UnitCase } from '@/pages/UnitCase'
+import { VisitDetail } from '@/pages/VisitDetail'
 import { UnitsList } from '@/pages/UnitsList'
 import { RehabGoalBank } from '@/pages/RehabGoalBank'
 import { RehabGoalDetail } from '@/pages/RehabGoalDetail'
@@ -80,6 +81,7 @@ function Bootstrap() {
         <Route path="units" element={<UnitsList />} />
         <Route path="units/:unitId" element={<UnitCase />} />
         <Route path="units/:unitId/people/:memberId" element={<PersonFile />} />
+        <Route path="units/:unitId/visits/:visitId" element={<VisitDetail />} />
         <Route path="search" element={<SearchResults />} />
         <Route path="knowledge" element={<Knowledge />} />
         <Route path="programs" element={<Programs />} />
