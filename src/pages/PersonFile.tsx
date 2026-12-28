@@ -104,6 +104,13 @@ export function PersonFile() {
         <p className="page-lede">
           {member.relation} · משפחת {unit.familyName} · {unit.region}
         </p>
+        <p className="mt-2 text-[14px] text-ink-navy">
+          {personTasks.filter((task) => task.status !== 'done' && task.status !== 'closed').length} משימות פתוחות
+          {' · '}
+          {goals.length} מטרות שיקום
+          {' · '}
+          {visits.length} ביקורים בתיק
+        </p>
         <div className="mt-3 flex flex-wrap gap-2">
           {canCreateTask(currentUser) && (
             <Link

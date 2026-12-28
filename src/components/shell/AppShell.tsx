@@ -32,28 +32,34 @@ import { cn } from '@/lib/utils'
 import { useApp } from '@/state/AppContext'
 import type { NotificationItem } from '@/types'
 
-const matamNavPrimary = [
-  { to: '/', label: 'סביבת העבודה שלי', icon: Home },
-  { to: '/tasks', label: 'מרכז המשימות', icon: CheckSquare, badgeKey: 'tasks' as const },
-  { to: '/units', label: 'משפחות ויחידות טיפול', icon: Users },
-  { to: '/programs', label: 'תוכניות, אירועים והטבות', icon: CalendarDays },
+const matamWorkNav = [
+  { to: '/', label: 'היום', icon: Home },
+  { to: '/tasks', label: 'משימות', icon: CheckSquare, badgeKey: 'tasks' as const },
+  { to: '/units', label: 'יחידות טיפול', icon: Users },
+  { to: '/follow-up', label: 'מעקב', icon: Bell },
+  { to: '/visits', label: 'ביקורים', icon: CalendarDays },
 ]
 
-const matamNavMore = [
-  { to: '/knowledge', label: 'מרכז ידע ונהלים', icon: BookOpen },
+const matamMoreNav = [
+  { to: '/programs', label: 'תוכניות והטבות', icon: CalendarDays },
+  { to: '/knowledge', label: 'ידע ונהלים', icon: BookOpen },
   { to: '/org', label: 'בית המנהלת', icon: Building2 },
-  { to: '/rehab/bank', label: 'בנק מטרות שיקום', icon: HeartHandshake },
+  { to: '/rehab/bank', label: 'בנק מטרות', icon: HeartHandshake },
+]
+
+const matamDemoNav = [
   { to: '/rehab-demo', label: 'סייר מודל שיקום', icon: Database },
   { to: '/stageshow', label: 'הדגמות מוצר', icon: Clapperboard },
 ]
 
-const matamNav = [...matamNavPrimary, ...matamNavMore]
+const matamNav = [...matamWorkNav, ...matamMoreNav, ...matamDemoNav]
 
-const moleculeNav = [
-  { to: '/molecule', label: 'סביבת מולקולה', icon: Home },
-  { to: '/tasks', label: 'מרכז המשימות', icon: CheckSquare, badgeKey: 'tasks' as const },
-  { to: '/units', label: 'משפחות ויחידות טיפול', icon: Users },
-  { to: '/org', label: 'בית המנהלת', icon: Building2 },
+const moleculeWorkNav = [
+  { to: '/molecule', label: 'היום', icon: Home },
+  { to: '/tasks', label: 'משימות', icon: CheckSquare, badgeKey: 'tasks' as const },
+  { to: '/units', label: 'יחידות משויכות', icon: Users },
+  { to: '/follow-up', label: 'מעקב', icon: Bell },
+  { to: '/visits', label: 'ביקורים', icon: CalendarDays },
 ]
 
 /**
@@ -88,9 +94,11 @@ export function AppShell() {
   const isFamily = currentUser.role === 'family' || onFamilyRoute
   const isMolecule = currentUser.role === 'molecule'
   const allowCreate = canCreateTask(currentUser)
-  const nav = isMolecule ? moleculeNav : matamNav
-  const mobilePrimaryNav = isMolecule ? moleculeNav : matamNavPrimary
-  const mobileMoreNav = isMolecule ? [] : matamNavMore
+  const workNav = isMolecule ? moleculeWorkNav : matamWorkNav
+  const moreNav = isMolecule ? [] : matamMoreNav
+  const demoNav = isMolecule ? [] : matamDemoNav
+  const mobilePrimaryNav = workNav.slice(0, 4)
+  const mobileMoreNav = [...workNav.slice(4), ...moreNav, ...demoNav]
   const morePathActive = mobileMoreNav.some(
     (item) =>
       location.pathname === item.to ||
@@ -437,48 +445,26 @@ export function AppShell() {
             />
           </div>
           <nav className="flex flex-1 flex-col gap-1.5 overflow-y-auto p-4 pt-5" aria-label="ניווט ראשי">
-            {nav.map((item) => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.to === '/' || item.to === '/molecule'}
-                className={({ isActive }) =>
-                  cn(
-                    'flex min-h-11 items-center gap-3 rounded-[10px] px-3 py-2.5 text-[14px] font-medium text-paper/90 transition-colors duration-150 hover:bg-paper/10 hover:text-paper',
-                    isActive && 'bg-dusk-blue text-ink-navy hover:bg-dusk-blue hover:text-ink-navy',
-                  )
-                }
-              >
-                {({ isActive }) => (
-                  <>
-                    <item.icon
-                      className={cn(
-                        'h-4 w-4 shrink-0',
-                        isActive ? 'text-ink-navy' : 'text-paper/80',
-                      )}
-                      aria-hidden
-                    />
-                    <span className="min-w-0 flex-1 leading-snug">{item.label}</span>
-                    {'badgeKey' in item &&
-                      item.badgeKey === 'tasks' &&
-                      attentionCount > 0 && (
-                        <span
-                          className={cn(
-                            'rounded-full px-1.5 text-[11px] font-bold whitespace-nowrap',
-                            isActive
-                              ? 'bg-ink-navy/15 text-ink-navy'
-                              : 'bg-gold text-ink-navy',
-                          )}
-                          title={`${attentionCount} משימות דורשות טיפול`}
-                        >
-                          {attentionCount}
-                          <span className="sr-only"> משימות דורשות טיפול</span>
-                        </span>
-                      )}
-                  </>
-                )}
-              </NavLink>
+            <p className="px-3 pb-1 text-[11px] font-semibold text-paper/60">עבודה</p>
+            {workNav.map((item) => (
+              <SideNavLink key={item.to} item={item} attentionCount={attentionCount} />
             ))}
+            {moreNav.length > 0 && (
+              <>
+                <p className="mt-3 px-3 pb-1 text-[11px] font-semibold text-paper/60">משני</p>
+                {moreNav.map((item) => (
+                  <SideNavLink key={item.to} item={item} attentionCount={attentionCount} />
+                ))}
+              </>
+            )}
+            {demoNav.length > 0 && (
+              <>
+                <p className="mt-3 px-3 pb-1 text-[11px] font-semibold text-paper/60">כלי הדגמה</p>
+                {demoNav.map((item) => (
+                  <SideNavLink key={item.to} item={item} attentionCount={attentionCount} />
+                ))}
+              </>
+            )}
           </nav>
 
           <div className="border-t border-paper/20 p-5">
@@ -608,7 +594,55 @@ function hidesFloatingAction(pathname: string) {
     pathname.startsWith('/tasks/') ||
     pathname === '/units' ||
     pathname.startsWith('/units/') ||
-    pathname.startsWith('/rehab/goals/')
+    pathname.startsWith('/rehab/goals/') ||
+    pathname === '/follow-up' ||
+    pathname === '/visits' ||
+    pathname === '/molecule'
+  )
+}
+
+function SideNavLink({
+  item,
+  attentionCount,
+}: {
+  item: (typeof matamNav)[number]
+  attentionCount: number
+}) {
+  return (
+    <NavLink
+      to={item.to}
+      end={item.to === '/' || item.to === '/molecule'}
+      className={({ isActive }) =>
+        cn(
+          'flex min-h-11 items-center gap-3 rounded-[10px] px-3 py-2.5 text-[14px] font-medium text-paper/90 transition-colors duration-150 hover:bg-paper/10 hover:text-paper',
+          isActive && 'bg-dusk-blue text-ink-navy hover:bg-dusk-blue hover:text-ink-navy',
+        )
+      }
+    >
+      {({ isActive }) => (
+        <>
+          <item.icon
+            className={cn(
+              'h-4 w-4 shrink-0',
+              isActive ? 'text-ink-navy' : 'text-paper/80',
+            )}
+            aria-hidden
+          />
+          <span className="min-w-0 flex-1 leading-snug">{item.label}</span>
+          {'badgeKey' in item && item.badgeKey === 'tasks' && attentionCount > 0 && (
+            <span
+              className={cn(
+                'rounded-full px-1.5 text-[11px] font-bold whitespace-nowrap',
+                isActive ? 'bg-ink-navy/15 text-ink-navy' : 'bg-gold text-ink-navy',
+              )}
+            >
+              {attentionCount}
+              <span className="sr-only"> משימות דורשות טיפול</span>
+            </span>
+          )}
+        </>
+      )}
+    </NavLink>
   )
 }
 

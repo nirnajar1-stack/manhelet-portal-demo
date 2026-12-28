@@ -13,7 +13,7 @@ import { TaskList } from '@/components/tasks/TaskList'
 import { createVisit, fetchUnitExtras } from '@/api/stubs'
 import { getUnit, getUser } from '@/data/mock'
 import { canCreateTask, canRecordVisit, canViewUnit, visibleTasks } from '@/lib/access'
-import { isOverdue } from '@/lib/task-queue'
+import { isOverdue, needsTreatment } from '@/lib/task-queue'
 import { formatRelativeHe, cn } from '@/lib/utils'
 import { useApp } from '@/state/AppContext'
 import type { ActivityAffiliation, DocumentItem, Visit } from '@/types'
@@ -171,11 +171,23 @@ export function UnitCase() {
       </div>
 
       {tab === 'overview' && (
+        <Panel className="!p-0 overflow-hidden">
+          <div className="border-b border-hairline px-4 py-3 sm:px-5">
+            <h2 className="text-[17px] font-semibold">לטיפול ביחידה</h2>
+          </div>
+          <TaskList
+            tasks={unitTasks.filter((task) => needsTreatment(task))}
+            empty="אין משימה שדורשת טיפול ביחידה זו"
+          />
+        </Panel>
+      )}
+
+      {tab === 'overview' && (
         <div className="grid gap-4 sm:gap-6 lg:grid-cols-3">
           <Panel className="lg:col-span-2">
-            <h2 className="mb-3 text-[17px] font-semibold tracking-tight">סקירה</h2>
+            <h2 className="mb-3 text-[17px] font-semibold tracking-tight">מצב היחידה</h2>
             <p className="text-[14px] leading-relaxed text-slate-gray">
-              {unit.summary} הממשק מציג מידע תפעולי בלבד. אין כאן נתונים רפואיים.
+              {unit.summary}
             </p>
             <div className="kpi-strip mt-5 grid-cols-1 sm:grid-cols-3">
               <Stat
