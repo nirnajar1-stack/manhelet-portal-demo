@@ -1,40 +1,83 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import {
-  CheckCircle2,
-  Download,
-  Filter,
-  Save,
-} from 'lucide-react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { CheckCircle2, Filter, Save } from 'lucide-react'
+import { TaskDetailPanel } from '@/components/tasks/TaskDetailPanel'
 import { TaskList } from '@/components/tasks/TaskList'
 import { AssumptionBanner } from '@/components/ui/assumption'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/input'
 import {
   getMember,
   getUnit,
   getUser,
   priorityLabel,
   statusLabel,
+  users,
 } from '@/data/mock'
+import { canCreateTask, matamCaseloadTasks, visibleTasks, visibleUnits } from '@/lib/access'
 import {
-  canCreateTask,
-  matamCaseloadTasks,
-  visibleTasks,
-  visibleUnits,
-} from '@/lib/access'
-import { cn, formatRelativeHe } from '@/lib/utils'
+  countTaskView,
+  isOverdue,
+  selectTaskRows,
+  type SortDir,
+  type TaskSortKey,
+  type TaskView,
+} from '@/lib/task-queue'
+import { cn, formatDateHe, formatRelativeHe } from '@/lib/utils'
 import { useApp } from '@/state/AppContext'
-import type { Task } from '@/types'
+import type { Task, TaskPriority, TaskStatus } from '@/types'
 
-type ViewTab = 'all' | 'urgent' | 'open' | 'waiting' | 'done'
+const SAVED_VIEW_KEY = 'manhelet-task-center-view'
+const VIEWS: { id: TaskView; label: string }[] = [
+  { id: 'treatment', label: 'לטיפול' },
+  { id: 'open', label: 'פתוחות' },
+  { id: 'waiting', label: 'ממתינות' },
+  { id: 'done', label: 'הושלמו' },
+  { id: 'all', label: 'הכול' },
+]
+const SORTS: { id: TaskSortKey; label: string }[] = [
+  { id: 'updated', label: 'עדכון אחרון' },
+  { id: 'due', label: 'יעד' },
+  { id: 'priority', label: 'דחיפות' },
+  { id: 'created', label: 'יצירה' },
+]
+const STATUSES: TaskStatus[] = [
+  'open',
+  'in_progress',
+  'waiting',
+  'done',
+  'closed',
+]
+const PRIORITIES: TaskPriority[] = ['urgent', 'high', 'medium', 'low']
 
-function isOverdue(task: Task) {
-  if (!task.dueDate) return false
-  if (task.status === 'done' || task.status === 'closed') return false
-  return task.dueDate < new Date().toISOString().slice(0, 10)
+function namesOf(task: Task) {
+  return {
+    unit: getUnit(task.unitId)?.familyName,
+    member: getMember(task.unitId, task.memberId)?.name,
+  }
+}
+
+function readView(value: string | null): TaskView {
+  return VIEWS.some((view) => view.id === value) ? (value as TaskView) : 'treatment'
+}
+
+function readSort(value: string | null): TaskSortKey {
+  return SORTS.some((sort) => sort.id === value) ? (value as TaskSortKey) : 'updated'
+}
+
+function readDir(value: string | null): SortDir {
+  return value === 'asc' ? 'asc' : 'desc'
+}
+
+function readStatus(value: string | null): TaskStatus | undefined {
+  return STATUSES.includes(value as TaskStatus) ? (value as TaskStatus) : undefined
+}
+
+function readPriority(value: string | null): TaskPriority | undefined {
+  return PRIORITIES.includes(value as TaskPriority)
+    ? (value as TaskPriority)
+    : undefined
 }
 
 export function TaskCenter() {
@@ -44,31 +87,78 @@ export function TaskCenter() {
     searchQuery,
     setSearchQuery,
     currentUser,
-    loadChatter,
-    addChatter,
     showToast,
+    seenReplyIds,
   } = useApp()
-  const [unitId, setUnitId] = useState('all')
-  const [domain, setDomain] = useState('all')
-  const [view, setView] = useState<ViewTab>('urgent')
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [params, setParams] = useSearchParams()
+  const [ready, setReady] = useState(false)
   const [filtersOpen, setFiltersOpen] = useState(false)
-  const [unreadOnly, setUnreadOnly] = useState(false)
-  const [drawerNote, setDrawerNote] = useState('')
-  const [drawerMessages, setDrawerMessages] = useState<
-    { id: string; body: string; authorId: string; createdAt: string }[]
-  >([])
-  const navigate = useNavigate()
+  const [wide, setWide] = useState(
+    () =>
+      typeof window !== 'undefined' &&
+      window.matchMedia('(min-width: 1280px)').matches,
+  )
+  const [hasSavedView, setHasSavedView] = useState(false)
   const allowCreate = canCreateTask(currentUser)
+  const seen = useMemo(() => new Set(seenReplyIds), [seenReplyIds])
+
+  const view = readView(params.get('view'))
+  const sort = readSort(params.get('sort'))
+  const dir = readDir(params.get('dir'))
+  const unitId = params.get('unit') ?? 'all'
+  const memberId = params.get('member') ?? 'all'
+  const domain = params.get('domain') ?? 'all'
+  const status = readStatus(params.get('status'))
+  const priority = readPriority(params.get('priority'))
+  const waitingOnId = params.get('waiting') ?? 'all'
+  const rehab = params.get('rehab') === 'rehab' || params.get('rehab') === 'routine'
+    ? params.get('rehab')
+    : 'all'
+  const updatesOnly = params.get('updates') === '1'
+  const dueFrom = params.get('dueFrom') ?? ''
+  const dueTo = params.get('dueTo') ?? ''
+  const selectedId = params.get('task')
 
   useEffect(() => {
-    void refreshTasks()
+    let cancelled = false
+    void refreshTasks().finally(() => {
+      if (!cancelled) setReady(true)
+    })
+    return () => {
+      cancelled = true
+    }
   }, [refreshTasks])
 
-  const accessibleTasks = useMemo(() => {
-    if (currentUser.role === 'matam') {
-      return matamCaseloadTasks(currentUser, tasks)
+  useEffect(() => {
+    const media = window.matchMedia('(min-width: 1280px)')
+    const apply = () => setWide(media.matches)
+    apply()
+    media.addEventListener('change', apply)
+    return () => media.removeEventListener('change', apply)
+  }, [])
+
+  useEffect(() => {
+    try {
+      setHasSavedView(Boolean(localStorage.getItem(SAVED_VIEW_KEY)))
+    } catch {
+      setHasSavedView(false)
     }
+  }, [])
+
+  function updateParams(
+    patch: Record<string, string | null>,
+    replace = false,
+  ) {
+    const next = new URLSearchParams(params)
+    for (const [key, value] of Object.entries(patch)) {
+      if (!value) next.delete(key)
+      else next.set(key, value)
+    }
+    setParams(next, { replace })
+  }
+
+  const accessibleTasks = useMemo(() => {
+    if (currentUser.role === 'matam') return matamCaseloadTasks(currentUser, tasks)
     return visibleTasks(currentUser, tasks)
   }, [tasks, currentUser])
 
@@ -78,303 +168,287 @@ export function TaskCenter() {
   )
 
   const domains = useMemo(
-    () => Array.from(new Set(accessibleTasks.map((t) => t.domain))),
+    () => Array.from(new Set(accessibleTasks.map((task) => task.domain))),
     [accessibleTasks],
   )
 
-  const kpis = useMemo(() => {
-    const active = accessibleTasks.filter(
-      (t) => t.status !== 'done' && t.status !== 'closed',
-    )
-    return {
-      active: active.length,
-      urgent: accessibleTasks.filter(
-        (t) =>
-          t.priority === 'urgent' ||
-          t.priority === 'high' ||
-          t.needsAttention ||
-          isOverdue(t),
-      ).length,
-      waiting: accessibleTasks.filter((t) => t.status === 'waiting').length,
-      done: accessibleTasks.filter(
-        (t) => t.status === 'done' || t.status === 'closed',
-      ).length,
+  const members = useMemo(() => {
+    const rows = new Map<string, string>()
+    for (const task of accessibleTasks) {
+      const member = getMember(task.unitId, task.memberId)
+      if (member) rows.set(member.id, member.name)
     }
+    return Array.from(rows, ([id, label]) => ({ id, label }))
   }, [accessibleTasks])
 
-  const filtered = useMemo(() => {
-    let list = [...accessibleTasks]
-    switch (view) {
-      case 'urgent':
-        list = list.filter(
-          (t) =>
-            t.priority === 'urgent' ||
-            t.priority === 'high' ||
-            t.needsAttention ||
-            isOverdue(t),
-        )
-        break
-      case 'open':
-        list = list.filter(
-          (t) => t.status === 'open' || t.status === 'in_progress',
-        )
-        break
-      case 'waiting':
-        list = list.filter((t) => t.status === 'waiting')
-        break
-      case 'done':
-        list = list.filter((t) => t.status === 'done' || t.status === 'closed')
-        break
-      default:
-        break
-    }
-    if (unitId !== 'all') list = list.filter((t) => t.unitId === unitId)
-    if (domain !== 'all') list = list.filter((t) => t.domain === domain)
-    if (unreadOnly) list = list.filter((t) => t.hasNewReply)
-    const q = searchQuery.trim()
-    if (q) {
-      list = list.filter(
-        (t) =>
-          t.title.includes(q) ||
-          t.number.includes(q) ||
-          getUnit(t.unitId)?.familyName.includes(q),
-      )
-    }
-    return list.sort(
-      (a, b) =>
-        new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
-    )
-  }, [
-    accessibleTasks,
-    view,
-    unitId,
-    domain,
-    searchQuery,
-    unreadOnly,
-  ])
+  const waitingOptions = useMemo(() => {
+    const ids = new Set(accessibleTasks.flatMap((task) => task.waitingOnIds))
+    return users.filter((user) => ids.has(user.id))
+  }, [accessibleTasks])
 
-  const selected = filtered.find((t) => t.id === selectedId) ?? filtered[0]
+  const filters = useMemo(
+    () => ({
+      unitId: unitId === 'all' ? undefined : unitId,
+      memberId: memberId === 'all' ? undefined : memberId,
+      domain: domain === 'all' ? undefined : domain,
+      status,
+      priority,
+      waitingOnId: waitingOnId === 'all' ? undefined : waitingOnId,
+      rehab: rehab === 'all' ? undefined : (rehab as 'rehab' | 'routine'),
+      updatesOnly,
+      dueFrom: dueFrom || undefined,
+      dueTo: dueTo || undefined,
+      seenReplyIds: seen,
+    }),
+    [
+      unitId,
+      memberId,
+      domain,
+      status,
+      priority,
+      waitingOnId,
+      rehab,
+      updatesOnly,
+      dueFrom,
+      dueTo,
+      seen,
+    ],
+  )
 
-  useEffect(() => {
-    if (selected && selected.id !== selectedId) setSelectedId(selected.id)
-  }, [selected, selectedId])
+  const filtered = useMemo(
+    () =>
+      selectTaskRows(accessibleTasks, {
+        view,
+        filters,
+        query: searchQuery,
+        sort,
+        dir,
+        namesOf,
+      }),
+    [accessibleTasks, view, filters, searchQuery, sort, dir],
+  )
 
-  useEffect(() => {
-    if (!selected) {
-      setDrawerMessages([])
-      return
-    }
-    void loadChatter(selected.id).then((msgs) =>
-      setDrawerMessages(
-        msgs.slice(0, 5).map((m) => ({
-          id: m.id,
-          body: m.body,
-          authorId: m.authorId,
-          createdAt: m.createdAt,
-        })),
-      ),
-    )
-  }, [selected, loadChatter])
+  const viewTabs = VIEWS.map((item) => ({
+    ...item,
+    count: countTaskView(accessibleTasks, item.id, {
+      filters,
+      query: searchQuery,
+      namesOf,
+    }),
+  }))
 
-  async function postDrawerNote() {
-    if (!selected || !drawerNote.trim()) return
-    await addChatter(selected.id, drawerNote.trim(), 'shared')
-    setDrawerNote('')
-    const msgs = await loadChatter(selected.id)
-    setDrawerMessages(
-      msgs.slice(0, 5).map((m) => ({
-        id: m.id,
-        body: m.body,
-        authorId: m.authorId,
-        createdAt: m.createdAt,
-      })),
-    )
+  const explicit = accessibleTasks.find((task) => task.id === selectedId)
+  const filtersActive =
+    unitId !== 'all' ||
+    memberId !== 'all' ||
+    domain !== 'all' ||
+    Boolean(status) ||
+    Boolean(priority) ||
+    waitingOnId !== 'all' ||
+    rehab !== 'all' ||
+    updatesOnly ||
+    Boolean(dueFrom) ||
+    Boolean(dueTo) ||
+    Boolean(searchQuery.trim())
+
+  function selectTask(task: Task) {
+    updateParams({ task: task.id })
   }
 
-  const viewTabs: { id: ViewTab; label: string; count: number }[] = [
-    { id: 'all', label: 'הכל', count: accessibleTasks.length },
-    { id: 'urgent', label: 'דחופות', count: kpis.urgent },
-    {
-      id: 'open',
-      label: 'בטיפול',
-      count: accessibleTasks.filter(
-        (t) => t.status === 'open' || t.status === 'in_progress',
-      ).length,
-    },
-    { id: 'waiting', label: 'ממתינות', count: kpis.waiting },
-    { id: 'done', label: 'הושלמו לאחרונה', count: kpis.done },
-  ]
+  function clearFilters() {
+    updateParams({
+      unit: null,
+      member: null,
+      domain: null,
+      status: null,
+      priority: null,
+      waiting: null,
+      rehab: null,
+      updates: null,
+      dueFrom: null,
+      dueTo: null,
+    })
+    setSearchQuery('')
+  }
+
+  function saveView() {
+    const stored = new URLSearchParams(params)
+    stored.delete('task')
+    try {
+      localStorage.setItem(SAVED_VIEW_KEY, stored.toString())
+      setHasSavedView(true)
+      showToast('התצוגה נשמרה בדפדפן זה')
+    } catch {
+      showToast('לא ניתן לשמור את התצוגה בדפדפן זה')
+    }
+  }
+
+  function restoreView() {
+    try {
+      const raw = localStorage.getItem(SAVED_VIEW_KEY)
+      if (!raw) {
+        showToast('אין תצוגה שמורה')
+        return
+      }
+      setParams(new URLSearchParams(raw))
+      showToast('התצוגה השמורה שוחזרה')
+    } catch {
+      showToast('לא ניתן לשחזר את התצוגה')
+    }
+  }
+
+  function toggleSort(next: TaskSortKey) {
+    if (sort === next) {
+      updateParams({ sort: next, dir: dir === 'asc' ? 'desc' : 'asc' })
+      return
+    }
+    updateParams({
+      sort: next === 'updated' ? null : next,
+      dir: next === 'due' || next === 'created' ? 'asc' : null,
+    })
+  }
+
+  const filterControls = (
+    <FilterControls
+      unitId={unitId}
+      memberId={memberId}
+      domain={domain}
+      status={status ?? 'all'}
+      priority={priority ?? 'all'}
+      waitingOnId={waitingOnId}
+      rehab={rehab ?? 'all'}
+      updatesOnly={updatesOnly}
+      dueFrom={dueFrom}
+      dueTo={dueTo}
+      sort={sort}
+      dir={dir}
+      units={accessibleUnits.map((unit) => ({
+        value: unit.id,
+        label: `משפחת ${unit.familyName}`,
+      }))}
+      members={members.map((member) => ({
+        value: member.id,
+        label: member.label,
+      }))}
+      domains={domains}
+      waiting={waitingOptions.map((user) => ({
+        value: user.id,
+        label: user.name,
+      }))}
+      onChange={updateParams}
+      onClear={filtersActive ? clearFilters : undefined}
+    />
+  )
 
   return (
     <div className="page-stack motion-fade-in">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
         <div>
           <h1 className="page-title">מרכז המשימות והמעקב</h1>
-          <p className="page-lede">
-            {filtered.length} משימות בתצוגה
+          <p className="page-lede" role="status">
+            {ready ? `${filtered.length} משימות בתצוגה` : 'טוען משימות…'}
             <span className="meta-xs-hide"> · לפי הרשאות שיוך יחידות</span>
           </p>
         </div>
         <div className="flex flex-wrap gap-2.5">
           {allowCreate && (
-            <Button
-              size="sm"
-              className="hidden sm:inline-flex"
-              onClick={() => navigate('/tasks/new')}
-            >
-              + משימה חדשה
+            <Button size="sm" className="hidden sm:inline-flex" asChild>
+              <Link to="/tasks/new">+ משימה חדשה</Link>
             </Button>
           )}
           <Button
             size="sm"
-            variant="outline"
-            className="hidden sm:inline-flex"
-            onClick={() => showToast('ייצוא לאקסל · דמו בלבד')}
-          >
-            <Download className="h-3.5 w-3.5" aria-hidden />
-            ייצוא לאקסל
-          </Button>
-          <Button
-            size="sm"
             variant="ghost"
             className="hidden sm:inline-flex"
-            onClick={() => showToast('שמירת תצוגה · אבטיפוס מקומי')}
+            onClick={saveView}
           >
             <Save className="h-3.5 w-3.5" aria-hidden />
             שמירת תצוגה
           </Button>
+          {hasSavedView && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="hidden sm:inline-flex"
+              onClick={restoreView}
+            >
+              שחזור תצוגה
+            </Button>
+          )}
         </div>
       </div>
 
       <AssumptionBanner className="hidden sm:flex">
-        תצוגות השורה הן מקור הסינון העיקרי. «דורש טיפול» הוא אינדיקטור נפרד
-        מסטטוס עסקי.
+        שורת התצוגות היא מקור הסינון. המונה בכל תצוגה הוא מספר המשימות שמופיעות
+        בה. «דורש טיפול» הוא אינדיקטור נפרד מסטטוס.
       </AssumptionBanner>
 
-      {/* Compact KPI strip — clickable to drive the same view tabs */}
-      <div
-        className="kpi-strip !grid-cols-2 lg:!grid-cols-4"
-        role="group"
-        aria-label="סיכום משימות"
-      >
-        {(
-          [
-            { id: 'all' as const, value: kpis.active, label: 'סה״כ פעילות' },
-            {
-              id: 'urgent' as const,
-              value: kpis.urgent,
-              label: 'דחופות ומיידיות',
-              emphasize: true,
-            },
-            {
-              id: 'waiting' as const,
-              value: kpis.waiting,
-              label: 'ממתינות למשרדים',
-            },
-            {
-              id: 'done' as const,
-              value: kpis.done,
-              label: 'הושלמו',
-              success: true,
-            },
-          ] as const
-        ).map((m) => (
-          <button
-            key={m.id}
-            type="button"
-            aria-pressed={view === m.id}
-            onClick={() => setView(m.id)}
-            className={cn(
-              'kpi-cell cursor-pointer',
-              'emphasize' in m &&
-                m.emphasize &&
-                m.value > 0 &&
-                view !== m.id &&
-                'bg-gold-wash/35',
-            )}
-          >
-            <span
-              className={cn(
-                'kpi-value',
-                'emphasize' in m &&
-                  m.emphasize &&
-                  m.value > 0 &&
-                  'text-warning-text',
-                'success' in m && m.success && 'text-success',
-              )}
-            >
-              {m.value}
-            </span>
-            <span className="kpi-label">{m.label}</span>
-          </button>
-        ))}
-      </div>
-
       <div className="overflow-hidden rounded-xl border border-hairline bg-paper">
-        <div className="flex flex-col gap-3 border-b border-hairline px-4 py-3.5 sm:flex-row sm:items-center">
-          <Input
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="חיפוש במשימות…"
-            className="h-11 border-hairline bg-cloud/60 sm:h-10 sm:max-w-xs"
-          />
-          <Button
-            variant="outline"
-            size="sm"
-            className="min-h-11 sm:hidden"
-            onClick={() => setFiltersOpen((v) => !v)}
-            aria-expanded={filtersOpen}
-          >
-            <Filter className="h-4 w-4" />
-            {filtersOpen ? 'הסתרת סינונים' : 'סינונים'}
-          </Button>
-          <div
-            className={cn('flex flex-wrap gap-2.5', !filtersOpen && 'hidden sm:flex')}
-          >
-            <Select
-              label="משפחה"
-              value={unitId}
-              onChange={setUnitId}
-              options={[
-                { value: 'all', label: 'כל היחידות' },
-                ...accessibleUnits.map((u) => ({
-                  value: u.id,
-                  label: `משפחת ${u.familyName}`,
-                })),
-              ]}
+        <div className="flex flex-col gap-3 border-b border-hairline px-4 py-3.5">
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+            <Input
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              placeholder="חיפוש לפי כותרת, מספר, תיאור, אדם או יחידה"
+              aria-label="חיפוש משימות"
+              className="h-11 border-hairline bg-cloud/60 sm:h-10 sm:max-w-md"
             />
-            <Select
-              label="תחום"
-              value={domain}
-              onChange={setDomain}
-              options={[
-                { value: 'all', label: 'כל המולקולות/תחומים' },
-                ...domains.map((d) => ({ value: d, label: d })),
-              ]}
-            />
-            <label className="inline-flex min-h-10 items-center gap-2 rounded-[10px] border border-hairline px-3 text-[12px] text-slate-gray">
-              <input
-                type="checkbox"
-                checked={unreadOnly}
-                onChange={(e) => setUnreadOnly(e.target.checked)}
-                className="accent-ink-navy"
-              />
-              רק עם עדכונים שלא נקראו
-            </label>
-            {(unitId !== 'all' || domain !== 'all' || unreadOnly) && (
-              <button
-                type="button"
-                className="min-h-10 text-[12px] font-semibold text-signal-blue hover:underline"
-                onClick={() => {
-                  setUnitId('all')
-                  setDomain('all')
-                  setUnreadOnly(false)
+            <Button
+              variant="outline"
+              size="sm"
+              className="min-h-11 sm:hidden"
+              onClick={() => setFiltersOpen(true)}
+              aria-expanded={filtersOpen}
+            >
+              <Filter className="h-4 w-4" />
+              סינון ומיון
+            </Button>
+            <label className="hidden items-center gap-2 text-[12px] text-slate-gray sm:inline-flex">
+              <span>מיון</span>
+              <select
+                aria-label="מיון משימות"
+                value={`${sort}:${dir}`}
+                onChange={(event) => {
+                  const [nextSort, nextDir] = event.target.value.split(':')
+                  updateParams({
+                    sort: nextSort === 'updated' ? null : nextSort,
+                    dir: nextDir === 'desc' ? null : nextDir,
+                  })
                 }}
+                className="h-10 cursor-pointer rounded-[10px] border border-hairline bg-paper px-2.5 text-[12px] text-ink-navy"
               >
-                נקה סינונים
-              </button>
-            )}
+                {SORTS.flatMap((item) => [
+                  <option key={`${item.id}:desc`} value={`${item.id}:desc`}>
+                    {item.label} · יורד
+                  </option>,
+                  <option key={`${item.id}:asc`} value={`${item.id}:asc`}>
+                    {item.label} · עולה
+                  </option>,
+                ])}
+              </select>
+            </label>
           </div>
+          <div className="hidden sm:block">{filterControls}</div>
+          <ActiveFilters
+            unitId={unitId}
+            memberId={memberId}
+            domain={domain}
+            status={status}
+            priority={priority}
+            waitingOnId={waitingOnId}
+            rehab={rehab ?? 'all'}
+            updatesOnly={updatesOnly}
+            dueFrom={dueFrom}
+            dueTo={dueTo}
+            query={searchQuery}
+            units={accessibleUnits}
+            members={members}
+            onRemove={(key) => {
+              if (key === 'query') setSearchQuery('')
+              else updateParams({ [key]: null })
+            }}
+            onClear={filtersActive ? clearFilters : undefined}
+          />
         </div>
 
         <div
@@ -382,60 +456,382 @@ export function TaskCenter() {
           role="tablist"
           aria-label="תצוגות משימות"
         >
-          {viewTabs.map((t) => (
+          {viewTabs.map((tab) => (
             <button
-              key={t.id}
+              key={tab.id}
               type="button"
               role="tab"
-              aria-selected={view === t.id}
-              onClick={() => setView(t.id)}
+              aria-selected={view === tab.id}
+              onClick={() =>
+                updateParams({ view: tab.id === 'treatment' ? null : tab.id })
+              }
               className={cn(
-                'filter-chip cursor-pointer',
-                view === t.id ? 'filter-chip-active' : 'filter-chip-idle',
+                'filter-chip shrink-0 cursor-pointer',
+                view === tab.id ? 'filter-chip-active' : 'filter-chip-idle',
               )}
             >
-              {t.label}
-              <span className="meta-xs-hide">{` (${t.count})`}</span>
+              {tab.label}
+              <span>{` (${tab.count})`}</span>
             </button>
           ))}
         </div>
 
-        <div className="hidden xl:grid xl:grid-cols-[minmax(0,1fr)_320px]">
-          <div className="min-w-0 border-e border-hairline">
-            <div className="grid grid-cols-[auto_1fr_130px_110px_88px] gap-2 border-b border-hairline bg-cloud/80 px-4 py-2.5 text-[12px] font-semibold text-slate-gray">
-              <span className="w-5" aria-hidden />
-              <span>משימה</span>
-              <span>משפחה</span>
-              <span>אחראי</span>
-              <span>יעד</span>
+        {!ready ? (
+          <p className="px-4 py-12 text-center text-[14px] text-slate-gray" role="status">
+            טוען משימות…
+          </p>
+        ) : (
+          <>
+            <div className="hidden xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(340px,420px)]">
+              <div className="min-w-0 border-e border-hairline">
+                <TaskTable
+                  tasks={filtered}
+                  selectedId={explicit?.id}
+                  canCreate={allowCreate}
+                  sort={sort}
+                  dir={dir}
+                  onSort={toggleSort}
+                  onSelect={selectTask}
+                  filtersActive={filtersActive}
+                  onClear={clearFilters}
+                />
+              </div>
+              <TaskDetailPanel
+                key={explicit?.id ?? 'none'}
+                task={explicit}
+                variant="side"
+              />
             </div>
-            <TaskTable
-              tasks={filtered}
-              selectedId={selected?.id}
-              canCreate={allowCreate}
-              onSelect={(t) => setSelectedId(t.id)}
+            <div className="xl:hidden">
+              {filtered.length === 0 ? (
+                <EmptyState
+                  canCreate={allowCreate}
+                  filtersActive={filtersActive}
+                  onClear={clearFilters}
+                />
+              ) : (
+                <TaskList
+                  tasks={filtered}
+                  selectedId={explicit?.id}
+                  onSelect={selectTask}
+                />
+              )}
+            </div>
+          </>
+        )}
+      </div>
+
+      {explicit && !filtered.some((task) => task.id === explicit.id) && (
+        <p className="text-[13px] text-slate-gray">
+          המשימה {explicit.number} נשארת פתוחה בפרטים, והיא אינה מופיעה בתצוגה
+          הנוכחית אחרי העדכון.
+        </p>
+      )}
+
+      {filtersOpen && (
+        <div className="fixed inset-0 z-50 sm:hidden">
+          <button
+            type="button"
+            className="absolute inset-0 bg-ink-navy/40"
+            aria-label="סגירת סינון"
+            onClick={() => setFiltersOpen(false)}
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="סינון ומיון"
+            className="absolute inset-x-0 bottom-0 max-h-[85dvh] overflow-y-auto rounded-t-2xl border border-hairline bg-paper p-4 pb-6 shadow-xl"
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-[16px] font-semibold">סינון ומיון</h2>
+              <Button size="sm" variant="ghost" onClick={() => setFiltersOpen(false)}>
+                סגור
+              </Button>
+            </div>
+            {filterControls}
+            <Button className="mt-4 w-full" onClick={() => setFiltersOpen(false)}>
+              הצגת {filtered.length} משימות
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {!wide && explicit && (
+        <div className="fixed inset-0 z-50 xl:hidden">
+          <button
+            type="button"
+            className="absolute inset-0 bg-ink-navy/40"
+            aria-label="סגירת פרטי המשימה"
+            onClick={() => updateParams({ task: null })}
+          />
+          <div className="absolute inset-x-0 bottom-0 top-8 overflow-hidden rounded-t-2xl border border-hairline bg-paper shadow-xl">
+            <TaskDetailPanel
+              key={explicit.id}
+              task={explicit}
+              variant="sheet"
+              onClose={() => updateParams({ task: null })}
             />
           </div>
-          <TaskDrawer
-            task={selected}
-            messages={drawerMessages}
-            note={drawerNote}
-            onNoteChange={setDrawerNote}
-            onPost={() => void postDrawerNote()}
-          />
         </div>
+      )}
+    </div>
+  )
+}
 
-        <div className="xl:hidden">
-          <TaskList
-            tasks={filtered}
-            selectedId={selected?.id}
-            onSelect={(t) => {
-              setSelectedId(t.id)
-              navigate(`/tasks/${t.id}`)
-            }}
-          />
-        </div>
-      </div>
+function FilterControls({
+  unitId,
+  memberId,
+  domain,
+  status,
+  priority,
+  waitingOnId,
+  rehab,
+  updatesOnly,
+  dueFrom,
+  dueTo,
+  sort,
+  dir,
+  units,
+  members,
+  domains,
+  waiting,
+  onChange,
+  onClear,
+}: {
+  unitId: string
+  memberId: string
+  domain: string
+  status: string
+  priority: string
+  waitingOnId: string
+  rehab: string
+  updatesOnly: boolean
+  dueFrom: string
+  dueTo: string
+  sort: TaskSortKey
+  dir: SortDir
+  units: { value: string; label: string }[]
+  members: { value: string; label: string }[]
+  domains: string[]
+  waiting: { value: string; label: string }[]
+  onChange: (patch: Record<string, string | null>) => void
+  onClear?: () => void
+}) {
+  return (
+    <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+      <Select
+        label="יחידה"
+        value={unitId}
+        onChange={(value) => onChange({ unit: value === 'all' ? null : value })}
+        options={[{ value: 'all', label: 'כל היחידות' }, ...units]}
+      />
+      <Select
+        label="אדם"
+        value={memberId}
+        onChange={(value) => onChange({ member: value === 'all' ? null : value })}
+        options={[{ value: 'all', label: 'כל האנשים' }, ...members]}
+      />
+      <Select
+        label="סיווג"
+        value={domain}
+        onChange={(value) => onChange({ domain: value === 'all' ? null : value })}
+        options={[
+          { value: 'all', label: 'כל הסיווגים' },
+          ...domains.map((item) => ({ value: item, label: item })),
+        ]}
+      />
+      <Select
+        label="סטטוס"
+        value={status}
+        onChange={(value) => onChange({ status: value === 'all' ? null : value })}
+        options={[
+          { value: 'all', label: 'כל הסטטוסים' },
+          ...STATUSES.map((item) => ({ value: item, label: statusLabel[item] })),
+        ]}
+      />
+      <Select
+        label="דחיפות"
+        value={priority}
+        onChange={(value) =>
+          onChange({ priority: value === 'all' ? null : value })
+        }
+        options={[
+          { value: 'all', label: 'כל הדחיפויות' },
+          ...PRIORITIES.map((item) => ({
+            value: item,
+            label: priorityLabel[item],
+          })),
+        ]}
+      />
+      <Select
+        label="ממתין ל"
+        value={waitingOnId}
+        onChange={(value) =>
+          onChange({ waiting: value === 'all' ? null : value })
+        }
+        options={[{ value: 'all', label: 'כל הגורמים' }, ...waiting]}
+      />
+      <Select
+        label="שיקום"
+        value={rehab}
+        onChange={(value) => onChange({ rehab: value === 'all' ? null : value })}
+        options={[
+          { value: 'all', label: 'כל השיוכים' },
+          { value: 'rehab', label: 'משויכות לשיקום' },
+          { value: 'routine', label: 'ללא שיוך שיקום' },
+        ]}
+      />
+      <label className="inline-flex min-h-11 items-center gap-2 text-[12px] text-slate-gray sm:min-h-10">
+        <span>מיעד</span>
+        <input
+          type="date"
+          value={dueFrom}
+          aria-label="יעד מתאריך"
+          onChange={(event) => onChange({ dueFrom: event.target.value || null })}
+          className="h-11 rounded-[10px] border border-hairline bg-paper px-2 text-[12px] sm:h-10"
+        />
+      </label>
+      <label className="inline-flex min-h-11 items-center gap-2 text-[12px] text-slate-gray sm:min-h-10">
+        <span>עד יעד</span>
+        <input
+          type="date"
+          value={dueTo}
+          aria-label="יעד עד תאריך"
+          onChange={(event) => onChange({ dueTo: event.target.value || null })}
+          className="h-11 rounded-[10px] border border-hairline bg-paper px-2 text-[12px] sm:h-10"
+        />
+      </label>
+      <label className="inline-flex min-h-11 items-center gap-2 rounded-[10px] border border-hairline px-3 text-[12px] text-slate-gray sm:min-h-10">
+        <input
+          type="checkbox"
+          checked={updatesOnly}
+          onChange={(event) =>
+            onChange({ updates: event.target.checked ? '1' : null })
+          }
+          className="accent-ink-navy"
+        />
+        עדכונים חדשים
+      </label>
+      <label className="inline-flex min-h-11 items-center gap-2 text-[12px] text-slate-gray sm:hidden">
+        <span>מיון</span>
+        <select
+          aria-label="מיון משימות"
+          value={`${sort}:${dir}`}
+          onChange={(event) => {
+            const [nextSort, nextDir] = event.target.value.split(':')
+            onChange({
+              sort: nextSort === 'updated' ? null : nextSort,
+              dir: nextDir === 'desc' ? null : nextDir,
+            })
+          }}
+          className="h-11 flex-1 rounded-[10px] border border-hairline bg-paper px-2 text-[12px]"
+        >
+          {SORTS.flatMap((item) => [
+            <option key={`${item.id}:desc`} value={`${item.id}:desc`}>
+              {item.label} · יורד
+            </option>,
+            <option key={`${item.id}:asc`} value={`${item.id}:asc`}>
+              {item.label} · עולה
+            </option>,
+          ])}
+        </select>
+      </label>
+      {onClear && (
+        <button
+          type="button"
+          className="min-h-11 text-start text-[12px] font-semibold text-signal-blue hover:underline sm:min-h-10"
+          onClick={onClear}
+        >
+          נקה סינונים
+        </button>
+      )}
+    </div>
+  )
+}
+
+function ActiveFilters({
+  unitId,
+  memberId,
+  domain,
+  status,
+  priority,
+  waitingOnId,
+  rehab,
+  updatesOnly,
+  dueFrom,
+  dueTo,
+  query,
+  units,
+  members,
+  onRemove,
+  onClear,
+}: {
+  unitId: string
+  memberId: string
+  domain: string
+  status?: TaskStatus
+  priority?: TaskPriority
+  waitingOnId: string
+  rehab: string
+  updatesOnly: boolean
+  dueFrom: string
+  dueTo: string
+  query: string
+  units: { id: string; familyName: string }[]
+  members: { id: string; label: string }[]
+  onRemove: (key: string) => void
+  onClear?: () => void
+}) {
+  const chips: { key: string; label: string }[] = []
+  if (query.trim()) chips.push({ key: 'query', label: `חיפוש: ${query.trim()}` })
+  if (unitId !== 'all') {
+    const unit = units.find((item) => item.id === unitId)
+    chips.push({ key: 'unit', label: unit ? `משפחת ${unit.familyName}` : 'יחידה' })
+  }
+  if (memberId !== 'all') {
+    chips.push({
+      key: 'member',
+      label: members.find((item) => item.id === memberId)?.label ?? 'אדם',
+    })
+  }
+  if (domain !== 'all') chips.push({ key: 'domain', label: domain })
+  if (status) chips.push({ key: 'status', label: statusLabel[status] })
+  if (priority) chips.push({ key: 'priority', label: priorityLabel[priority] })
+  if (waitingOnId !== 'all') {
+    chips.push({
+      key: 'waiting',
+      label: `ממתין ל${getUser(waitingOnId)?.name ?? ''}`,
+    })
+  }
+  if (rehab === 'rehab') chips.push({ key: 'rehab', label: 'שיקום' })
+  if (rehab === 'routine') chips.push({ key: 'rehab', label: 'ללא שיקום' })
+  if (updatesOnly) chips.push({ key: 'updates', label: 'עדכונים חדשים' })
+  if (dueFrom) chips.push({ key: 'dueFrom', label: `מיעד ${formatDateHe(dueFrom)}` })
+  if (dueTo) chips.push({ key: 'dueTo', label: `עד ${formatDateHe(dueTo)}` })
+  if (chips.length === 0) return null
+  return (
+    <div className="flex flex-wrap items-center gap-2" aria-label="סינונים פעילים">
+      {chips.map((chip) => (
+        <button
+          key={chip.key}
+          type="button"
+          className="inline-flex min-h-9 items-center gap-1 rounded-full bg-soft-cyan px-3 text-[12px] font-medium text-ink-navy"
+          onClick={() => onRemove(chip.key)}
+        >
+          {chip.label}
+          <span aria-hidden>×</span>
+          <span className="sr-only">הסרת סינון {chip.label}</span>
+        </button>
+      ))}
+      {onClear && (
+        <button
+          type="button"
+          className="text-[12px] font-semibold text-signal-blue hover:underline"
+          onClick={onClear}
+        >
+          ניקוי הכול
+        </button>
+      )}
     </div>
   )
 }
@@ -448,22 +844,21 @@ function Select({
 }: {
   label: string
   value: string
-  onChange: (v: string) => void
+  onChange: (value: string) => void
   options: { value: string; label: string }[]
 }) {
   return (
-    <label className="inline-flex min-h-10 items-center gap-2 text-[12px] text-slate-gray">
-      <span className="hidden font-medium sm:inline">{label}</span>
-      <span className="sr-only sm:hidden">{label}</span>
+    <label className="inline-flex min-h-11 items-center gap-2 text-[12px] text-slate-gray sm:min-h-10">
+      <span className="font-medium">{label}</span>
       <select
         value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="h-10 min-h-10 cursor-pointer rounded-[10px] border border-hairline bg-paper px-2.5 text-[12px] text-ink-navy transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-blue"
+        onChange={(event) => onChange(event.target.value)}
+        className="h-11 min-h-11 flex-1 cursor-pointer rounded-[10px] border border-hairline bg-paper px-2.5 text-[12px] text-ink-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-blue sm:h-10 sm:min-h-10 sm:flex-none"
         aria-label={label}
       >
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
           </option>
         ))}
       </select>
@@ -475,257 +870,183 @@ function TaskTable({
   tasks,
   selectedId,
   canCreate,
+  sort,
+  dir,
+  onSort,
   onSelect,
+  filtersActive,
+  onClear,
 }: {
   tasks: Task[]
   selectedId?: string
   canCreate: boolean
-  onSelect: (t: Task) => void
+  sort: TaskSortKey
+  dir: SortDir
+  onSort: (key: TaskSortKey) => void
+  onSelect: (task: Task) => void
+  filtersActive: boolean
+  onClear: () => void
 }) {
   if (tasks.length === 0) {
     return (
-      <div className="flex flex-col items-center gap-3 px-4 py-12 text-center">
-        <p className="text-[14px] font-medium text-ink-navy">אין משימות להצגה</p>
-        <p className="max-w-sm text-[13px] text-slate-gray">
-          {canCreate
-            ? 'נסו תצוגה אחרת או פתחו משימה חדשה ליחידה באחריותכם.'
-            : 'נסו תצוגה אחרת. יצירת משימה שמורה למת״ם.'}
-        </p>
-        {canCreate && (
-          <Link
-            to="/tasks/new"
-            className="text-[13px] font-semibold text-signal-blue hover:underline"
-          >
-            פתיחת משימה חדשה
-          </Link>
-        )}
-      </div>
+      <EmptyState
+        canCreate={canCreate}
+        filtersActive={filtersActive}
+        onClear={onClear}
+      />
     )
   }
 
   return (
-    <ul>
-      {tasks.map((task) => {
-        const unit = getUnit(task.unitId)
-        const owner = getUser(task.ownerId)
-        const waiting = task.waitingOnIds.map(getUser).filter(Boolean)[0]
-        return (
-          <li key={task.id}>
-            <button
-              type="button"
-              onClick={() => onSelect(task)}
-              aria-pressed={selectedId === task.id}
-              className={cn(
-                'data-row grid w-full cursor-pointer grid-cols-[auto_1fr_130px_110px_88px] items-center gap-2 border-b border-hairline px-4 py-3.5 text-start transition-colors duration-150 hover:bg-soft-cyan',
-                selectedId === task.id && 'bg-info-wash',
-              )}
-            >
-              <span className="sr-only">
-                עדיפות: {priorityLabel[task.priority]}
-              </span>
-              <span
-                className={cn(
-                  'inline-flex h-5 min-w-5 items-center justify-center rounded-md px-1 text-[10px] font-bold',
-                  task.priority === 'urgent'
-                    ? 'bg-danger-bg text-danger'
-                    : task.priority === 'high'
-                      ? 'bg-warning-bg text-warning-text'
-                      : 'bg-soft-cyan text-slate-gray',
-                )}
-                aria-hidden
-                title={priorityLabel[task.priority]}
-              >
-                {task.priority === 'urgent'
-                  ? 'ד'
-                  : task.priority === 'high'
-                    ? 'ג'
-                    : 'ר'}
-              </span>
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[12px] tabular-nums text-mist-gray">
-                    {task.number}
+    <div className="overflow-x-auto">
+      <div className="min-w-[980px]">
+        <div
+          className="grid grid-cols-[minmax(220px,1.5fr)_110px_120px_100px_110px_110px_100px_110px] gap-2 border-b border-hairline bg-cloud/80 px-4 py-2.5 text-[12px] font-semibold text-slate-gray"
+          role="row"
+        >
+          <SortHeader label="משימה" sortKey="created" active={sort} dir={dir} onSort={onSort} />
+          <span>אדם</span>
+          <span>יחידה</span>
+          <span>סטטוס</span>
+          <span>אחראי</span>
+          <span>ממתין ל</span>
+          <SortHeader label="יעד" sortKey="due" active={sort} dir={dir} onSort={onSort} />
+          <SortHeader label="עדכון" sortKey="updated" active={sort} dir={dir} onSort={onSort} />
+        </div>
+        <ul>
+          {tasks.map((task) => {
+            const unit = getUnit(task.unitId)
+            const member = getMember(task.unitId, task.memberId)
+            const owner = getUser(task.ownerId)
+            const waiting = task.waitingOnIds.map(getUser).filter(Boolean)[0]
+            return (
+              <li key={task.id}>
+                <button
+                  type="button"
+                  onClick={() => onSelect(task)}
+                  aria-pressed={selectedId === task.id}
+                  className={cn(
+                    'data-row grid w-full cursor-pointer grid-cols-[minmax(220px,1.5fr)_110px_120px_100px_110px_110px_100px_110px] items-center gap-2 border-b border-hairline px-4 py-3.5 text-start hover:bg-soft-cyan',
+                    selectedId === task.id && 'bg-info-wash',
+                  )}
+                >
+                  <span className="min-w-0">
+                    <span className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[12px] tabular-nums text-mist-gray">
+                        {task.number}
+                      </span>
+                      <span className="text-[11px] text-slate-gray">
+                        {priorityLabel[task.priority]}
+                      </span>
+                    </span>
+                    <span className="block truncate text-[13px] font-medium text-ink-navy">
+                      {task.title}
+                    </span>
                   </span>
-                  <DuePill task={task} />
-                </div>
-                <div className="truncate text-[13px] font-medium text-ink-navy">
-                  {task.title}
-                </div>
-              </div>
-              <div className="truncate text-[12px] text-slate-gray">
-                משפחת {unit?.familyName ?? '—'}
-              </div>
-              <div className="truncate text-[12px] text-slate-gray">
-                {waiting?.name ?? owner?.name ?? '—'}
-              </div>
-              <div className="text-[12px] tabular-nums text-mist-gray">
-                {task.dueDate ?? '—'}
-              </div>
-            </button>
-          </li>
-        )
-      })}
-    </ul>
+                  <span className="truncate text-[12px] text-slate-gray">
+                    {member?.name ?? '—'}
+                  </span>
+                  <span className="truncate text-[12px] text-slate-gray">
+                    משפחת {unit?.familyName ?? '—'}
+                  </span>
+                  <span className="text-[12px]">
+                    <Badge tone={task.status === 'done' || task.status === 'closed' ? 'success' : task.status === 'waiting' ? 'warning' : 'info'}>
+                      {statusLabel[task.status]}
+                    </Badge>
+                    {isOverdue(task) && (
+                      <span className="mt-1 block text-[11px] font-semibold text-danger">
+                        חורגת
+                      </span>
+                    )}
+                    {task.needsAttention && task.status !== 'done' && task.status !== 'closed' && (
+                      <span className="mt-1 block text-[11px] font-semibold text-danger">
+                        דורש טיפול
+                      </span>
+                    )}
+                  </span>
+                  <span className="truncate text-[12px] text-slate-gray">
+                    {owner?.name ?? '—'}
+                  </span>
+                  <span className="truncate text-[12px] text-slate-gray">
+                    {waiting?.name ?? '—'}
+                  </span>
+                  <span className="text-[12px] text-mist-gray">
+                    {task.dueDate ? formatDateHe(task.dueDate) : '—'}
+                  </span>
+                  <span className="text-[12px] text-mist-gray">
+                    {formatRelativeHe(task.updatedAt)}
+                  </span>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      </div>
+    </div>
   )
 }
 
-function DuePill({ task }: { task: Task }) {
-  if (task.status === 'done' || task.status === 'closed') {
-    return (
-      <Badge tone="success">
-        <CheckCircle2 className="me-1 h-3 w-3" aria-hidden />
-        הושלמה
-      </Badge>
-    )
-  }
-  if (isOverdue(task)) return <Badge tone="danger">חורגת</Badge>
-  if (task.needsAttention) return <Badge tone="danger">דורש טיפול</Badge>
-  if (task.status === 'waiting') return <Badge tone="warning">ממתינה</Badge>
-  return <Badge tone="info">{statusLabel[task.status]}</Badge>
+function SortHeader({
+  label,
+  sortKey,
+  active,
+  dir,
+  onSort,
+}: {
+  label: string
+  sortKey: TaskSortKey
+  active: TaskSortKey
+  dir: SortDir
+  onSort: (key: TaskSortKey) => void
+}) {
+  const pressed = active === sortKey
+  return (
+    <button
+      type="button"
+      className="text-start font-semibold text-slate-gray hover:text-ink-navy"
+      aria-sort={pressed ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+      onClick={() => onSort(sortKey)}
+    >
+      {label}
+      {pressed ? (dir === 'asc' ? ' ↑' : ' ↓') : ''}
+    </button>
+  )
 }
 
-function TaskDrawer({
-  task,
-  messages,
-  note,
-  onNoteChange,
-  onPost,
+function EmptyState({
+  canCreate,
+  filtersActive,
+  onClear,
 }: {
-  task?: Task
-  messages: { id: string; body: string; authorId: string; createdAt: string }[]
-  note: string
-  onNoteChange: (v: string) => void
-  onPost: () => void
+  canCreate: boolean
+  filtersActive: boolean
+  onClear: () => void
 }) {
-  if (!task) {
-    return (
-      <div className="flex h-full items-center justify-center p-4">
-        <p className="text-[13px] text-slate-gray">בחרו משימה מהטבלה</p>
-      </div>
-    )
-  }
-
-  const unit = getUnit(task.unitId)
-  const member = getMember(task.unitId, task.memberId)
-  const owner = getUser(task.ownerId)
-  const participants = task.participantIds.map(getUser).filter(Boolean)
-
   return (
-    <div className="flex max-h-[calc(100vh-14rem)] flex-col overflow-hidden bg-paper">
-      <div className="border-b border-hairline px-5 py-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[12px] font-medium tabular-nums text-mist-gray">
-            {task.number}
-          </span>
-          <Badge
-            tone={
-              task.priority === 'urgent' || task.priority === 'high'
-                ? 'danger'
-                : 'info'
-            }
-          >
-            {priorityLabel[task.priority]}
-          </Badge>
-        </div>
-        <p className="mt-1.5 text-[12px] text-mist-gray">
-          נוצר · {task.createdAt.slice(0, 10)}
-        </p>
-        <h2 className="mt-2 text-[16px] font-semibold leading-snug tracking-tight">
-          {task.title}
-        </h2>
-        <p className="mt-1.5 text-[12px] text-slate-gray">
-          תיק יחידה:{' '}
-          <Link
-            to={`/units/${task.unitId}`}
-            className="font-medium text-signal-blue hover:underline"
-          >
-            משפחת {unit?.familyName}
-            {member ? ` · ${member.name}` : ''}
-          </Link>
-        </p>
-        <p className="mt-1 text-[12px] text-slate-gray">
-          אחראי: <span className="font-medium text-ink-navy">{owner?.name}</span>
-        </p>
-      </div>
-
-      <div className="space-y-5 overflow-y-auto px-5 py-4">
-        <div>
-          <p className="section-label mb-2">סטטוס נוכחי</p>
-          <p className="text-[13px] font-medium text-ink-navy">
-            {statusLabel[task.status]}
-          </p>
-          <p className="mt-1 text-[12px] text-slate-gray">
-            לשינוי סטטוס פתחו את{' '}
-            <Link
-              to={`/tasks/${task.id}`}
-              className="font-semibold text-signal-blue hover:underline"
-            >
-              פרטי המשימה
-            </Link>
-            .
-          </p>
-        </div>
-
-        <div>
-          <p className="section-label mb-2">גורמים משתתפים</p>
-          <ul className="space-y-2">
-            {participants.map((p) => (
-              <li
-                key={p!.id}
-                className="flex items-center justify-between text-[12px]"
-              >
-                <span className="font-medium">{p!.name}</span>
-                <Badge tone="success">מעורב</Badge>
-              </li>
-            ))}
-            {participants.length === 0 && (
-              <li className="text-[12px] text-mist-gray">אין משתתפים נוספים</li>
-            )}
-          </ul>
-        </div>
-
-        <div>
-          <p className="section-label mb-1.5">
-            הערות ויומן פעולות ({messages.length})
-          </p>
-          <ul className="space-y-2">
-            {messages.map((m) => {
-              const author = getUser(m.authorId)
-              return (
-                <li key={m.id} className="border-b border-hairline pb-2 last:border-0">
-                  <div className="mb-0.5 flex items-center gap-2 text-[12px]">
-                    <span className="font-semibold">{author?.name ?? 'משתמש'}</span>
-                    <span className="text-mist-gray">
-                      {formatRelativeHe(m.createdAt)}
-                    </span>
-                  </div>
-                  <p className="text-[12px] leading-relaxed text-slate-gray">
-                    {m.body}
-                  </p>
-                </li>
-              )
-            })}
-          </ul>
-          <div className="mt-2 space-y-2">
-            <Textarea
-              value={note}
-              onChange={(e) => onNoteChange(e.target.value)}
-              placeholder="הוסיפו עדכון קצר למשימה…"
-              className="min-h-[56px] text-[13px]"
-              aria-label="עדכון למשימה"
-            />
-            <Button size="sm" disabled={!note.trim()} onClick={onPost}>
-              פרסום
-            </Button>
-          </div>
-        </div>
-      </div>
-
-      <div className="mt-auto flex gap-2 border-t border-hairline px-4 py-2.5">
-        <Button size="sm" className="flex-1" asChild>
-          <Link to={`/tasks/${task.id}`}>מעבר לתיק המלא</Link>
+    <div className="flex flex-col items-center gap-3 px-4 py-12 text-center">
+      <CheckCircle2 className="h-5 w-5 text-mist-gray" aria-hidden />
+      <p className="text-[14px] font-medium text-ink-navy">
+        {filtersActive ? 'אין משימות שתואמות לסינון' : 'אין משימות בתצוגה זו'}
+      </p>
+      <p className="max-w-sm text-[13px] text-slate-gray">
+        {filtersActive
+          ? 'נסו לנקות את החיפוש או את הסינון כדי לחזור לרשימה.'
+          : canCreate
+            ? 'אפשר לעבור לתצוגה אחרת או לפתוח משימה חדשה.'
+            : 'אפשר לעבור לתצוגה אחרת. יצירת משימה שמורה למת״ם.'}
+      </p>
+      {filtersActive ? (
+        <Button size="sm" variant="outline" onClick={onClear}>
+          נקה סינונים
         </Button>
-      </div>
+      ) : canCreate ? (
+        <Link
+          to="/tasks/new"
+          className="text-[13px] font-semibold text-signal-blue hover:underline"
+        >
+          פתיחת משימה חדשה
+        </Link>
+      ) : null}
     </div>
   )
 }

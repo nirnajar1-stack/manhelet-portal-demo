@@ -25,7 +25,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { fetchNotifications } from '@/api/stubs'
 import { users } from '@/data/mock'
-import { canCreateTask } from '@/lib/access'
+import { canCreateTask, matamCaseloadTasks, visibleTasks } from '@/lib/access'
+import { countsAsNavAttention } from '@/lib/task-queue'
 import { cn } from '@/lib/utils'
 import { useApp } from '@/state/AppContext'
 import type { NotificationItem } from '@/types'
@@ -67,6 +68,7 @@ export function AppShell() {
     setSearchQuery,
     toast,
     tasks,
+    seenReplyIds,
   } = useApp()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false)
@@ -92,8 +94,13 @@ export function AppShell() {
       location.pathname === item.to ||
       location.pathname.startsWith(`${item.to}/`),
   )
-  const attentionCount = tasks.filter(
-    (t) => t.needsAttention || t.hasNewReply,
+  const scopedTasks =
+    currentUser.role === 'matam'
+      ? matamCaseloadTasks(currentUser, tasks)
+      : visibleTasks(currentUser, tasks)
+  const seenReplies = new Set(seenReplyIds)
+  const attentionCount = scopedTasks.filter((task) =>
+    countsAsNavAttention(task, seenReplies),
   ).length
 
   useEffect(() => {

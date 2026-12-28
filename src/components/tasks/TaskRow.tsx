@@ -3,7 +3,9 @@ import { MessageCircle } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { getMember, getUnit, getUser, priorityLabel, statusLabel } from '@/data/mock'
+import { showsNewReply } from '@/lib/task-queue'
 import { formatRelativeHe, cn } from '@/lib/utils'
+import { useApp } from '@/state/AppContext'
 import type { Task } from '@/types'
 
 function statusTone(status: Task['status']) {
@@ -46,9 +48,11 @@ export function TaskRow({
   showOpenAction?: boolean
   onSelect?: (task: Task) => void
 }) {
+  const { seenReplyIds } = useApp()
   const unit = getUnit(task.unitId)
   const member = getMember(task.unitId, task.memberId)
   const owner = getUser(task.ownerId)
+  const unseenReply = showsNewReply(task, new Set(seenReplyIds))
 
   const content = (
     <>
@@ -79,7 +83,7 @@ export function TaskRow({
           </span>
           <Badge tone={statusTone(task.status)}>{statusLabel[task.status]}</Badge>
           {task.needsAttention && <Badge tone="danger">דורש טיפול</Badge>}
-          {task.hasNewReply && (
+          {unseenReply && (
             <span className="inline-flex items-center gap-1 text-[12px] font-medium text-signal-blue">
               <MessageCircle className="h-3.5 w-3.5" aria-hidden />
               <span className="meta-xs-hide">תגובה חדשה</span>

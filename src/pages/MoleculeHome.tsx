@@ -5,6 +5,7 @@ import { AssumptionBanner } from '@/components/ui/assumption'
 import { Badge } from '@/components/ui/badge'
 import { Panel } from '@/components/ui/card'
 import { visibleTasks, visibleUnits } from '@/lib/access'
+import { isTerminalTask, isWaitingOnUser } from '@/lib/task-queue'
 import { cn, formatRelativeHe } from '@/lib/utils'
 import { useApp } from '@/state/AppContext'
 
@@ -36,13 +37,11 @@ export function MoleculeHome() {
   }
 
   const waitingOnMe = myTasks.filter((t) =>
-    t.waitingOnIds.includes(currentUser.id),
+    isWaitingOnUser(t, currentUser.id),
   )
-  const open = myTasks.filter(
-    (t) => t.status !== 'done' && t.status !== 'closed',
-  )
+  const open = myTasks.filter((t) => !isTerminalTask(t))
   const blockers = myTasks.filter(
-    (t) => t.needsAttention || t.status === 'waiting',
+    (t) => !isTerminalTask(t) && (t.needsAttention || t.status === 'waiting'),
   )
 
   return (

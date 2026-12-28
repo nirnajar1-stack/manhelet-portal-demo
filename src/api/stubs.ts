@@ -4,9 +4,11 @@
  * Access rules are enforced here so UI filters cannot bypass permissions.
  */
 import {
+  canChangeTaskStatus,
   canCreateTask,
   canPostInternalChatter,
   canViewInternalChatter,
+  canViewTask,
   filterChatterForUser,
   validateCloseDocumentation,
 } from '@/lib/access'
@@ -58,8 +60,14 @@ export async function fetchTasks(): Promise<Task[]> {
   return structuredClone(tasksStore)
 }
 
-export async function fetchTask(id: string): Promise<Task | undefined> {
-  return structuredClone(tasksStore.find((t) => t.id === id))
+export async function fetchTask(
+  id: string,
+  viewerId?: string,
+): Promise<Task | undefined> {
+  const task = tasksStore.find((t) => t.id === id)
+  if (!task) return undefined
+  if (viewerId && !canViewTask(resolveUser(viewerId), task)) return undefined
+  return structuredClone(task)
 }
 
 export async function fetchUnits(): Promise<TreatmentUnit[]> {
@@ -79,6 +87,8 @@ export async function fetchChatter(
   viewerId: string,
 ): Promise<ChatterMessage[]> {
   const viewer = resolveUser(viewerId)
+  const task = tasksStore.find((item) => item.id === taskId)
+  if (!task || !canViewTask(viewer, task)) return []
   const all = chatterStore.filter((c) => c.taskId === taskId)
   return structuredClone(filterChatterForUser(viewer, all))
 }
@@ -87,6 +97,10 @@ export async function postChatter(
   message: Omit<ChatterMessage, 'id' | 'createdAt'>,
 ): Promise<ChatterMessage> {
   const author = resolveUser(message.authorId)
+  const task = tasksStore.find((item) => item.id === message.taskId)
+  if (!task || !canViewTask(author, task)) {
+    throw new Error('אין הרשאה למשימה')
+  }
   if (message.visibility === 'internal' && !canPostInternalChatter(author)) {
     throw new Error('אין הרשאה לפרסם הודעה פנימית')
   }
@@ -101,7 +115,6 @@ export async function postChatter(
       ? {
           ...t,
           hasNewReply: true,
-          needsAttention: true,
           updatedAt: created.createdAt,
           lastActivity: 'תגובה חדשה נוספה',
         }
@@ -113,8 +126,21 @@ export async function postChatter(
 export async function updateTaskStatus(
   taskId: string,
   status: TaskStatus,
-  options?: { needsAttention?: boolean },
+  options?: { needsAttention?: boolean; actorId?: string; viaClose?: boolean },
 ): Promise<Task | undefined> {
+  const task = tasksStore.find((item) => item.id === taskId)
+  if (!task) return undefined
+  if ((status === 'done' || status === 'closed') && !options?.viaClose) {
+    throw new Error('לסגירה יש להשתמש בפעולת סגירה עם תיעוד')
+  }
+  if (options?.actorId) {
+    const actor = resolveUser(options.actorId)
+    if (!canChangeTaskStatus(actor)) {
+      throw new Error('אין הרשאה לשנות סטטוס')
+    }
+    if (!canViewTask(actor, task)) throw new Error('אין הרשאה למשימה')
+  }
+  const terminal = status === 'done' || status === 'closed'
   tasksStore = tasksStore.map((t) =>
     t.id === taskId
       ? {
@@ -123,9 +149,10 @@ export async function updateTaskStatus(
           needsAttention:
             options?.needsAttention !== undefined
               ? options.needsAttention
-              : status === 'done' || status === 'closed'
+              : terminal
                 ? false
                 : t.needsAttention,
+          hasNewReply: terminal ? false : t.hasNewReply,
           updatedAt: new Date().toISOString(),
           lastActivity: 'סטטוס עודכן',
         }
@@ -137,7 +164,16 @@ export async function updateTaskStatus(
 export async function setTaskNeedsAttention(
   taskId: string,
   needsAttention: boolean,
+  actorId?: string,
 ): Promise<Task | undefined> {
+  const task = tasksStore.find((item) => item.id === taskId)
+  if (!task) return undefined
+  if (actorId) {
+    const actor = resolveUser(actorId)
+    if (!canChangeTaskStatus(actor) || !canViewTask(actor, task)) {
+      throw new Error('אין הרשאה לשנות סימון טיפול')
+    }
+  }
   tasksStore = tasksStore.map((t) =>
     t.id === taskId
       ? {
@@ -167,6 +203,10 @@ export async function closeTaskWithDocumentation(input: {
   if (!canViewInternalChatter(author) && author.role !== 'matam') {
     // close is matam-only; belt-and-suspenders at stub layer
   }
+  const task = tasksStore.find((item) => item.id === input.taskId)
+  if (!task || !canViewTask(author, task)) {
+    throw new Error('אין הרשאה למשימה')
+  }
   if (author.role !== 'matam') {
     throw new Error('אין הרשאה לסגור משימה')
   }
@@ -187,6 +227,8 @@ export async function closeTaskWithDocumentation(input: {
 
   const closed = await updateTaskStatus(input.taskId, 'done', {
     needsAttention: false,
+    actorId: input.authorId,
+    viaClose: true,
   })
   onTaskClosed(input.taskId)
   return closed

@@ -21,22 +21,18 @@ import {
   livingStoryBlurbHe,
 } from '@/data/living-demo'
 import { canViewUnit, matamCaseloadTasks, visibleUnits } from '@/lib/access'
+import {
+  isOpenWork,
+  isOverdue,
+  requiresImmediateAttention,
+  showsNewReply,
+} from '@/lib/task-queue'
 import { greetingHe, cn, formatRelativeHe } from '@/lib/utils'
 import { useApp } from '@/state/AppContext'
-import type { Task, TreatmentUnit } from '@/types'
+import type { TreatmentUnit } from '@/types'
 
 type HomeTab = 'attention' | 'open' | 'waiting' | 'recent' | 'all'
 type MetricFilter = 'open' | 'overdue' | 'updates' | null
-
-function isOverdue(task: Task) {
-  if (!task.dueDate) return false
-  if (task.status === 'done' || task.status === 'closed') return false
-  return task.dueDate < new Date().toISOString().slice(0, 10)
-}
-
-function requiresAttention(task: Task) {
-  return task.needsAttention || task.hasNewReply || isOverdue(task)
-}
 
 function WaitingUnits({ units }: { units: TreatmentUnit[] }) {
   if (units.length === 0) return null
@@ -99,7 +95,8 @@ function RecentFamilies({ units }: { units: TreatmentUnit[] }) {
 }
 
 export function MatamHome() {
-  const { currentUser, tasks, refreshTasks, searchQuery } = useApp()
+  const { currentUser, tasks, refreshTasks, searchQuery, seenReplyIds } = useApp()
+  const seen = useMemo(() => new Set(seenReplyIds), [seenReplyIds])
   const [tab, setTab] = useState<HomeTab>('attention')
   const [metric, setMetric] = useState<MetricFilter>(null)
   const navigate = useNavigate()
@@ -113,12 +110,15 @@ export function MatamHome() {
     [tasks, currentUser],
   )
 
-  const openCount = myTasks.filter(
-    (t) => t.status !== 'done' && t.status !== 'closed',
+  const openCount = myTasks.filter(isOpenWork).length
+  const overdueCount = myTasks.filter((t) => isOverdue(t)).length
+  const updatesCount = myTasks.filter((t) =>
+    showsNewReply(t, seen),
   ).length
-  const overdueCount = myTasks.filter(isOverdue).length
-  const updatesCount = myTasks.filter((t) => t.hasNewReply).length
-  const attentionCount = myTasks.filter(requiresAttention).length
+  const attentionCount = myTasks.filter((t) =>
+    requiresImmediateAttention(t, { seenReplyIds: seen }),
+  ).length
+  const waitingCount = myTasks.filter((t) => t.status === 'waiting').length
 
   const tabs: { id: HomeTab; label: string; count?: number }[] = [
     { id: 'attention', label: 'טיפול מיידי', count: attentionCount },
@@ -126,13 +126,12 @@ export function MatamHome() {
     {
       id: 'recent',
       label: 'עודכנו לאחרונה',
-      count: updatesCount,
     },
-    { id: 'waiting', label: 'ממתינות' },
-    { id: 'all', label: 'הכל' },
+    { id: 'waiting', label: 'ממתינות', count: waitingCount },
+    { id: 'all', label: 'הכל', count: myTasks.length },
   ]
 
-  const filtered = useMemo(() => {
+  const queue = useMemo(() => {
     let list = [...myTasks]
     const q = searchQuery.trim()
     if (q) {
@@ -144,20 +143,20 @@ export function MatamHome() {
       )
     }
     if (metric === 'open') {
-      list = list.filter((t) => t.status !== 'done' && t.status !== 'closed')
+      list = list.filter(isOpenWork)
     } else if (metric === 'overdue') {
-      list = list.filter(isOverdue)
+      list = list.filter((t) => isOverdue(t))
     } else if (metric === 'updates') {
-      list = list.filter((t) => t.hasNewReply)
+      list = list.filter((t) => showsNewReply(t, seen))
     } else {
       switch (tab) {
         case 'attention':
-          list = list.filter(requiresAttention)
+          list = list.filter((t) =>
+            requiresImmediateAttention(t, { seenReplyIds: seen }),
+          )
           break
         case 'open':
-          list = list.filter(
-            (t) => t.status === 'open' || t.status === 'in_progress',
-          )
+          list = list.filter(isOpenWork)
           break
         case 'waiting':
           list = list.filter((t) => t.status === 'waiting')
@@ -174,8 +173,9 @@ export function MatamHome() {
           break
       }
     }
-    return list.slice(0, 10)
-  }, [myTasks, tab, metric, searchQuery])
+    return list
+  }, [myTasks, tab, metric, searchQuery, seen])
+  const filtered = queue.slice(0, 10)
 
   const myUnits = visibleUnits(currentUser).sort(
     (a, b) => Number(b.needsAttention) - Number(a.needsAttention),
@@ -300,6 +300,12 @@ export function MatamHome() {
       )}
 
       <TaskList tasks={filtered} compact showOpenAction />
+      {queue.length > filtered.length && (
+        <p className="px-4 py-3 text-[12px] text-slate-gray sm:px-5">
+          מוצגות {filtered.length} מתוך {queue.length}. שאר הפריטים במרכז
+          המשימות.
+        </p>
+      )}
     </Panel>
   )
 

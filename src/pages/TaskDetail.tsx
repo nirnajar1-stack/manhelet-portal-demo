@@ -1,13 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import {
-  ChevronDown,
-  ChevronUp,
-  Lock,
-  Mail,
-  Phone,
-  Users,
-} from 'lucide-react'
+import { Lock, Users } from 'lucide-react'
+import { ChannelSelect } from '@/components/tasks/ChannelSelect'
 import { AssumptionBanner } from '@/components/ui/assumption'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -28,7 +22,7 @@ import {
   canViewInternalChatter,
   canViewTask,
 } from '@/lib/access'
-import { formatRelativeHe, cn } from '@/lib/utils'
+import { formatDateHe, formatRelativeHe, cn } from '@/lib/utils'
 import { useApp } from '@/state/AppContext'
 import { getStage, getGoal } from '@/lib/rehab-workflow/store'
 import type { ChatterMessage, ChatterVisibility, Task, TaskStatus } from '@/types'
@@ -44,18 +38,19 @@ export function TaskDetail() {
     closeTask,
     currentUser,
     refreshTasks,
-    showToast,
+    markRepliesSeen,
   } = useApp()
   const [task, setTask] = useState<Task | null>(null)
   const [messages, setMessages] = useState<ChatterMessage[]>([])
   const [body, setBody] = useState('')
   const [visibility, setVisibility] = useState<ChatterVisibility>('shared')
-  const [techOpen, setTechOpen] = useState(false)
   const [chatterFilter, setChatterFilter] = useState<'all' | ChatterVisibility>(
     'all',
   )
   const [closeOpen, setCloseOpen] = useState(false)
   const [closeDoc, setCloseDoc] = useState('')
+  const [closeVisibility, setCloseVisibility] =
+    useState<ChatterVisibility>('shared')
   const [closeError, setCloseError] = useState<string | null>(null)
   const [forbidden, setForbidden] = useState(false)
 
@@ -71,9 +66,10 @@ export function TaskDetail() {
       }
       setForbidden(false)
       setTask(t)
+      markRepliesSeen(t.id)
       setMessages(await loadChatter(t.id))
     })()
-  }, [taskId, getTask, loadChatter, currentUser])
+  }, [taskId, getTask, loadChatter, currentUser, markRepliesSeen])
 
   const canSeeInternal = canViewInternalChatter(currentUser)
   const isMatam = currentUser.role === 'matam'
@@ -117,15 +113,8 @@ export function TaskDetail() {
   const participants = task.participantIds.map(getUser).filter(Boolean)
   const waiting = task.waitingOnIds.map(getUser).filter(Boolean)
 
-  const created = new Date(task.createdAt)
   const due = task.dueDate ? new Date(task.dueDate) : null
   const nowMs = new Date(task.updatedAt).getTime()
-  const daysOpen = Math.max(
-    1,
-    Math.round((nowMs - created.getTime()) / 86400000),
-  )
-  const slaTargetDays = 7
-  const progress = Math.min(100, Math.round((daysOpen / slaTargetDays) * 100))
 
   async function onReply() {
     if (!body.trim() || !task) return
@@ -161,7 +150,7 @@ export function TaskDetail() {
       return
     }
     setCloseError(null)
-    const ok = await closeTask(task.id, closeDoc)
+    const ok = await closeTask(task.id, closeDoc, closeVisibility)
     if (ok) {
       setCloseOpen(false)
       setCloseDoc('')
@@ -214,7 +203,7 @@ export function TaskDetail() {
             </h1>
             <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-slate-gray">
               <span>
-                קהילה:{' '}
+                יחידה:{' '}
                 <Link
                   to={`/units/${task.unitId}`}
                   className="font-semibold text-signal-blue hover:underline"
@@ -234,9 +223,9 @@ export function TaskDetail() {
               </span>
             </div>
             <div className="mt-2 flex flex-wrap gap-3 text-[12px] text-mist-gray">
-              <span>נוצר: {task.createdAt.slice(0, 10)}</span>
+              <span>נוצר: {formatDateHe(task.createdAt)}</span>
               <span>
-                יעד: {task.dueDate ?? '—'}
+                יעד: {task.dueDate ? formatDateHe(task.dueDate) : '—'}
                 {due
                   ? ` (${Math.ceil((due.getTime() - nowMs) / 86400000)} ימים)`
                   : ''}
@@ -318,6 +307,12 @@ export function TaskDetail() {
               נדרש תיעוד Chatter של לפחות {CLOSE_DOCUMENTATION_MIN_CHARS} תווים
               לפני סגירה.
             </p>
+            <ChannelSelect
+              value={closeVisibility}
+              onChange={setCloseVisibility}
+              allowInternal={canPostInternalChatter(currentUser)}
+              label="ערוץ תיעוד הסגירה"
+            />
             <Textarea
               value={closeDoc}
               onChange={(e) => {
@@ -409,33 +404,6 @@ export function TaskDetail() {
                 })()}
               </div>
             )}
-            <div className="mt-4 rounded-md border border-hairline bg-pebble/50 p-3">
-              <p className="mb-2 text-[12px] font-semibold text-slate-gray">
-                קבצים מצורפים
-              </p>
-              <ul className="space-y-2">
-                <li className="flex items-center justify-between text-[13px]">
-                  <span className="font-medium">מכתב בקשה.pdf</span>
-                  <Button
-                    size="sm"
-                    variant="soft"
-                    onClick={() => showToast('הורדה מדומה · דמו בלבד')}
-                  >
-                    הורדה
-                  </Button>
-                </li>
-                <li className="flex items-center justify-between text-[13px]">
-                  <span className="font-medium">אישור גורם מקצועי.pdf</span>
-                  <Button
-                    size="sm"
-                    variant="soft"
-                    onClick={() => showToast('הורדה מדומה · דמו בלבד')}
-                  >
-                    הורדה
-                  </Button>
-                </li>
-              </ul>
-            </div>
           </Panel>
 
           <Panel>
@@ -621,82 +589,11 @@ export function TaskDetail() {
                       {row.user?.name ?? '—'}
                     </div>
                   </div>
-                  <div className="flex gap-1 text-slate-gray">
-                    <Phone className="h-3.5 w-3.5" />
-                    <Mail className="h-3.5 w-3.5" />
-                  </div>
                 </li>
               ))}
             </ul>
           </Panel>
 
-          <Panel className="!p-4">
-            <h3 className="mb-3 text-[14px] font-semibold">ביצוע ולוחות זמנים</h3>
-            <div className="mb-3 grid grid-cols-2 gap-2">
-              <div className="rounded-md bg-pebble px-3 py-2 text-center">
-                <div className="text-[22px] font-bold tabular-nums">{daysOpen}</div>
-                <div className="text-[11px] text-slate-gray">ימי טיפול</div>
-              </div>
-              <div className="rounded-md bg-pebble px-3 py-2 text-center">
-                <div className="text-[22px] font-bold tabular-nums">
-                  {task.hasNewReply ? 0 : 2}
-                </div>
-                <div className="text-[11px] text-slate-gray">מיום התראה</div>
-              </div>
-            </div>
-            <div className="mb-1 flex justify-between text-[11px] text-slate-gray">
-              <span>התקדמות מול יעד SLA ({slaTargetDays} ימים)</span>
-              <span className="font-semibold text-ink-navy">{progress}%</span>
-            </div>
-            <div className="h-2 overflow-hidden rounded-full bg-pebble">
-              <div
-                className="h-full rounded-full bg-signal-blue"
-                style={{ width: `${progress}%` }}
-              />
-            </div>
-          </Panel>
-
-          <Panel className="!p-4">
-            <h3 className="mb-1 text-[13px] font-semibold">מידע נוהלי</h3>
-            <p className="text-[12px] leading-relaxed text-slate-gray">
-              נוהל טיפול מואץ בוועדות חריגים — ראו מרכז הידע לנוסח המלא.
-            </p>
-            <Link
-              to="/knowledge"
-              className="mt-2 inline-flex text-[12px] font-semibold text-signal-blue hover:underline"
-            >
-              למעבר למרכז הידע ›
-            </Link>
-          </Panel>
-
-          <button
-            type="button"
-            className="flex w-full items-center justify-between rounded-lg border border-hairline bg-paper px-3 py-2 text-[12px] font-medium"
-            onClick={() => setTechOpen((v) => !v)}
-          >
-            מידע טכני
-            {techOpen ? (
-              <ChevronUp className="h-4 w-4" />
-            ) : (
-              <ChevronDown className="h-4 w-4" />
-            )}
-          </button>
-          {techOpen && (
-            <dl className="grid gap-2 rounded-lg border border-hairline bg-paper p-3 text-[12px] text-slate-gray">
-              <div>
-                <dt>מזהה פנימי</dt>
-                <dd className="font-mono text-ink-navy">{task.id}</dd>
-              </div>
-              <div>
-                <dt>עודכן</dt>
-                <dd className="text-ink-navy">{formatRelativeHe(task.updatedAt)}</dd>
-              </div>
-              <div>
-                <dt>מקור נתונים</dt>
-                <dd className="text-ink-navy">Mock / stub (לא Salesforce)</dd>
-              </div>
-            </dl>
-          )}
         </div>
       </div>
     </div>

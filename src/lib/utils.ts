@@ -20,6 +20,18 @@ export function formatRelativeHe(iso: string): string {
   return date.toLocaleDateString('he-IL')
 }
 
+/** Calendar date as written, independent of the machine time zone. */
+export function formatDateHe(isoDate: string): string {
+  const [year, month, day] = isoDate.slice(0, 10).split('-').map(Number)
+  if (!year || !month || !day) return isoDate
+  return new Intl.DateTimeFormat('he-IL', {
+    day: 'numeric',
+    month: 'numeric',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(Date.UTC(year, month - 1, day)))
+}
+
 export function greetingHe(now = new Date()): string {
   const h = now.getHours()
   if (h < 12) return 'בוקר טוב'
