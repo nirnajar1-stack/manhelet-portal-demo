@@ -165,6 +165,27 @@ export function TaskDetail() {
         </span>
       </div>
 
+      <Panel>
+        <p className="text-[13px] text-slate-gray">
+          {task.needsAttention ? 'דורש טיפול' : 'ללא סימון טיפול'}
+          {task.dueDate ? ` · יעד ${formatDateHe(task.dueDate)}` : ''}
+          {member ? ` · ${member.name}` : ''}
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <a href="#task-reply" className="inline-flex min-h-11 items-center rounded-md bg-ink-navy px-3 text-[13px] font-semibold text-paper">
+            {isMatam ? 'כתוב תגובה' : 'השב בערוץ המשותף'}
+          </a>
+          {member && (
+            <Link
+              to={`/units/${task.unitId}/people/${member.id}`}
+              className="inline-flex min-h-11 items-center text-[13px] font-semibold text-signal-blue hover:underline"
+            >
+              תיק {member.name}
+            </Link>
+          )}
+        </div>
+      </Panel>
+
       <Panel className="!p-5">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0 flex-1">
@@ -466,6 +487,7 @@ export function TaskDetail() {
                 )}
               </div>
               <Textarea
+                id="task-reply"
                 value={body}
                 onChange={(e) => setBody(e.target.value)}
                 placeholder="כתבו עדכון לשיתוף עם המולקולה…"

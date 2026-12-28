@@ -249,6 +249,19 @@ export function RehabGoalDetail() {
         </div>
       </div>
 
+      <Panel>
+        <p className="text-[14px] text-ink-navy">
+          {activeStage
+            ? `השלב הפעיל: ${activeStage.nameHe}`
+            : 'אין שלב פעיל כרגע'}
+        </p>
+        <p className="mt-1 text-[13px] text-slate-gray">
+          {canWrite
+            ? 'הפעולה הבאה המותרת היא תיעוד בשלב הפעיל.'
+            : 'צפייה בלבד. כתיבה בשיקום אינה בתפקיד זה.'}
+        </p>
+      </Panel>
+
       <RehabStageJourney
         stages={stages}
         selectedId={selected?.id}

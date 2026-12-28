@@ -31,28 +31,50 @@ export function SearchResults() {
         </Panel>
       ) : (
         <>
-          <ResultGroup title="יחידות">
-            {results.units.map((unit) => (
-              <Link key={unit.id} to={`/units/${unit.id}`} className="block px-4 py-3 hover:bg-soft-cyan">
-                משפחת {unit.familyName} · {unit.region}
-              </Link>
-            ))}
-          </ResultGroup>
           <ResultGroup title="אנשים">
             {results.people.map(({ unit, member }) => (
               <Link
                 key={member.id}
                 to={`/units/${unit.id}/people/${member.id}`}
-                className="block px-4 py-3 hover:bg-soft-cyan"
+                className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-soft-cyan"
               >
-                {member.name} · {member.relation} · משפחת {unit.familyName}
+                <span>
+                  <span className="block font-semibold text-ink-navy">{member.name}</span>
+                  <span className="text-[12px] text-slate-gray">
+                    {member.relation} · משפחת {unit.familyName}
+                  </span>
+                </span>
+                <span className="text-[13px] font-semibold text-signal-blue">פתח תיק אדם</span>
               </Link>
             ))}
           </ResultGroup>
           <ResultGroup title="משימות">
             {results.tasks.map((task) => (
-              <Link key={task.id} to={`/tasks/${task.id}`} className="block px-4 py-3 hover:bg-soft-cyan">
-                {task.number} · {task.title}
+              <Link
+                key={task.id}
+                to={`/tasks/${task.id}`}
+                className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-soft-cyan"
+              >
+                <span>
+                  <span className="block font-semibold text-ink-navy">{task.title}</span>
+                  <span className="text-[12px] text-slate-gray">{task.number}</span>
+                </span>
+                <span className="text-[13px] font-semibold text-signal-blue">פתח משימה</span>
+              </Link>
+            ))}
+          </ResultGroup>
+          <ResultGroup title="יחידות">
+            {results.units.map((unit) => (
+              <Link
+                key={unit.id}
+                to={`/units/${unit.id}`}
+                className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-soft-cyan"
+              >
+                <span>
+                  <span className="block font-semibold text-ink-navy">משפחת {unit.familyName}</span>
+                  <span className="text-[12px] text-slate-gray">{unit.region}</span>
+                </span>
+                <span className="text-[13px] font-semibold text-signal-blue">פתח יחידה</span>
               </Link>
             ))}
           </ResultGroup>

@@ -13,7 +13,7 @@ import { TaskList } from '@/components/tasks/TaskList'
 import { createVisit, fetchUnitExtras } from '@/api/stubs'
 import { getUnit, getUser } from '@/data/mock'
 import { canCreateTask, canRecordVisit, canViewUnit, visibleTasks } from '@/lib/access'
-import { isOverdue, needsTreatment } from '@/lib/task-queue'
+import { needsTreatment } from '@/lib/task-queue'
 import { formatRelativeHe, cn } from '@/lib/utils'
 import { useApp } from '@/state/AppContext'
 import type { ActivityAffiliation, DocumentItem, Visit } from '@/types'
@@ -183,88 +183,28 @@ export function UnitCase() {
       )}
 
       {tab === 'overview' && (
-        <div className="grid gap-4 sm:gap-6 lg:grid-cols-3">
-          <Panel className="lg:col-span-2">
-            <h2 className="mb-3 text-[17px] font-semibold tracking-tight">מצב היחידה</h2>
-            <p className="text-[14px] leading-relaxed text-slate-gray">
-              {unit.summary}
-            </p>
-            <div className="kpi-strip mt-5 grid-cols-1 sm:grid-cols-3">
-              <Stat
-                label="פתוחות"
-                value={unitTasks.filter((task) => task.status !== 'done' && task.status !== 'closed').length}
-              />
-              <Stat
-                label="חורגות"
-                value={unitTasks.filter((task) => isOverdue(task)).length}
-                danger={unitTasks.some((task) => isOverdue(task))}
-              />
-              <Stat label="בני משפחה" value={unit.members.length} />
-            </div>
-          </Panel>
-          <Panel>
-            <h2 className="mb-3 text-[17px] font-semibold tracking-tight">גישה מהירה</h2>
-            <ul className="space-y-1 text-[14px] sm:space-y-2.5">
-              <li>
-                <button
-                  type="button"
-                  className="flex min-h-11 w-full items-center text-start text-signal-blue hover:underline sm:min-h-0 sm:inline"
-                  onClick={() => setTab('tasks')}
-                >
-                  {unitTasks.length} משימות בתיק
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  className="flex min-h-11 w-full items-center text-start text-signal-blue hover:underline sm:min-h-0 sm:inline"
-                  onClick={() => setTab('visits')}
-                >
-                  ביקורים
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  className="flex min-h-11 w-full items-center text-start text-signal-blue hover:underline sm:min-h-0 sm:inline"
-                  onClick={() => setTab('rehab')}
-                >
-                  תהליך השיקום
-                </button>
-              </li>
-            </ul>
-          </Panel>
-        </div>
-      )}
-
-      {tab === 'overview' && (
-        <Panel>
-          <h2 className="mb-3 text-[16px] font-semibold">פעילות אחרונה</h2>
-          <ul className="space-y-2">
-            {unitTasks.slice(0, 5).map((task) => (
-              <li key={task.id}>
-                <Link className="text-signal-blue hover:underline" to={`/tasks/${task.id}`}>
-                  {task.number} · {task.title}
-                </Link>
-              </li>
-            ))}
-            {visits.slice(0, 3).map((visit) => (
-              <li key={visit.id}>
-                <Link
-                  className="text-signal-blue hover:underline"
-                  to={`/units/${unit.id}/visits/${visit.id}`}
-                >
-                  ביקור · {visit.summary}
-                </Link>
-              </li>
-            ))}
+        <Panel className="!p-0 overflow-hidden">
+          <div className="flex items-center justify-between border-b border-hairline px-4 py-3 sm:px-5">
+            <h2 className="text-[17px] font-semibold">בני המשפחה</h2>
+            {canRecordVisit(currentUser) && (
+              <button
+                type="button"
+                className="text-[13px] font-semibold text-signal-blue hover:underline"
+                onClick={() => setTab('visits')}
+              >
+                תיעוד ביקור
+              </button>
+            )}
+          </div>
+          <ul className="divide-y divide-hairline">
             {unit.members.map((member) => (
               <li key={member.id}>
                 <Link
-                  className="text-signal-blue hover:underline"
                   to={`/units/${unit.id}/people/${member.id}`}
+                  className="flex min-h-12 items-center justify-between px-4 py-3 hover:bg-soft-cyan sm:px-5"
                 >
-                  {member.name}
+                  <span className="font-semibold text-ink-navy">{member.name}</span>
+                  <span className="text-[12px] text-slate-gray">{member.relation}</span>
                 </Link>
               </li>
             ))}
@@ -508,27 +448,6 @@ export function UnitCase() {
           </ul>
         </Panel>
       )}
-    </div>
-  )
-}
-
-function Stat({
-  label,
-  value,
-  danger,
-}: {
-  label: string
-  value: number
-  danger?: boolean
-}) {
-  return (
-    <div className="kpi-cell !border-0">
-      <div
-        className={`kpi-value ${danger ? 'text-danger' : ''}`}
-      >
-        {value}
-      </div>
-      <div className="kpi-label">{label}</div>
     </div>
   )
 }

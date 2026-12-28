@@ -5,7 +5,7 @@ import {
   ChevronLeft,
   ClipboardPlus,
 } from 'lucide-react'
-import { TaskList } from '@/components/tasks/TaskList'
+import { DecisionRow } from '@/components/tasks/DecisionRow'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Panel } from '@/components/ui/card'
@@ -21,7 +21,7 @@ import {
   isOverdue,
   requiresImmediateAttention,
 } from '@/lib/task-queue'
-import { greetingHe, cn } from '@/lib/utils'
+import { cn } from '@/lib/utils'
 import { useApp } from '@/state/AppContext'
 import type { TreatmentUnit } from '@/types'
 
@@ -218,7 +218,19 @@ export function MatamHome() {
           ))}
         </div>
 
-      <TaskList tasks={filtered} compact showOpenAction />
+      {filtered.length === 0 ? (
+        <p className="px-4 py-8 text-center text-[14px] text-slate-gray">אין משימה בתצוגה זו</p>
+      ) : (
+        filtered.map((task) => (
+          <DecisionRow
+            key={task.id}
+            task={task}
+            userId={currentUser.id}
+            seenReplyIds={seen}
+            actionLabel="פתח לטיפול"
+          />
+        ))
+      )}
       {queue.length > filtered.length && (
         <p className="px-4 py-3 text-[12px] text-slate-gray sm:px-5">
           מוצגות {filtered.length} מתוך {queue.length}. שאר הפריטים במרכז
@@ -232,18 +244,9 @@ export function MatamHome() {
     <div className="page-stack min-w-0 motion-fade-in">
       <div className="flex min-w-0 flex-col gap-4 sm:gap-5 lg:flex-row lg:items-end lg:justify-between">
         <div className="min-w-0 max-w-2xl">
-          <h1 className="page-title">
-            {greetingHe()}, {currentUser.name.split(' ')[0]}
-          </h1>
+          <h1 className="page-title">היום</h1>
           <p className="page-lede">
-            {attentionCount > 0 ? (
-              <>
-                <span className="font-medium text-ink-navy">{attentionCount}</span>
-                {' '}משימות דורשות טיפול מתוך {openCount} פתוחות ביחידות באחריותך.
-              </>
-            ) : (
-              <>אין משימות דחופות · {openCount} פתוחות.</>
-            )}
+            {attentionCount} לטיפול · {openCount} פתוחות · {currentUser.name.split(' ')[0]}
           </p>
         </div>
         <Button

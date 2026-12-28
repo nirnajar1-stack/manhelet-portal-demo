@@ -104,18 +104,11 @@ export function PersonFile() {
         <p className="page-lede">
           {member.relation} · משפחת {unit.familyName} · {unit.region}
         </p>
-        <p className="mt-2 text-[14px] text-ink-navy">
-          {personTasks.filter((task) => task.status !== 'done' && task.status !== 'closed').length} משימות פתוחות
-          {' · '}
-          {goals.length} מטרות שיקום
-          {' · '}
-          {visits.length} ביקורים בתיק
-        </p>
         <div className="mt-3 flex flex-wrap gap-2">
           {canCreateTask(currentUser) && (
             <Link
               to={`/tasks/new?unitId=${unit.id}&memberId=${member.id}`}
-              className="inline-flex min-h-10 items-center rounded-md bg-ink-navy px-3 text-[13px] font-semibold text-paper"
+              className="inline-flex min-h-11 items-center rounded-md bg-ink-navy px-3 text-[13px] font-semibold text-paper"
             >
               משימה חדשה לאדם
             </Link>
@@ -123,13 +116,73 @@ export function PersonFile() {
           {canRecordVisit(currentUser) && (
             <Link
               to={`/units/${unit.id}?tab=visits&action=visit&memberId=${member.id}`}
-              className="inline-flex min-h-10 items-center rounded-md border border-hairline px-3 text-[13px] font-semibold text-ink-navy"
+              className="inline-flex min-h-11 items-center rounded-md border border-hairline px-3 text-[13px] font-semibold text-ink-navy"
             >
               תיעוד ביקור
             </Link>
           )}
         </div>
       </div>
+
+      <Panel>
+        <h2 className="mb-3 text-[16px] font-semibold">תמונת מצב</h2>
+        <dl className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <dt className="text-[12px] text-mist-gray">עבודה פתוחה</dt>
+            <dd>
+              {personTasks.find((task) => task.status !== 'done' && task.status !== 'closed') ? (
+                <Link
+                  className="font-semibold text-signal-blue hover:underline"
+                  to={`/tasks/${personTasks.find((task) => task.status !== 'done' && task.status !== 'closed')!.id}`}
+                >
+                  {personTasks.find((task) => task.status !== 'done' && task.status !== 'closed')!.title}
+                </Link>
+              ) : (
+                'אין משימה פתוחה'
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-[12px] text-mist-gray">ביקור אחרון</dt>
+            <dd>
+              {visits[0] ? (
+                <Link
+                  className="font-semibold text-signal-blue hover:underline"
+                  to={`/units/${unit.id}/visits/${visits[0].id}`}
+                >
+                  {formatDateHe(visits[0].date)}
+                </Link>
+              ) : (
+                'אין ביקור בתיק'
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-[12px] text-mist-gray">שיקום</dt>
+            <dd>
+              {goals[0] ? (
+                <Link className="font-semibold text-signal-blue hover:underline" to={`/rehab/goals/${goals[0].id}`}>
+                  {goals[0].nameHe}
+                </Link>
+              ) : (
+                'אין מטרת שיקום'
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-[12px] text-mist-gray">חסר בתיק</dt>
+            <dd>
+              {[
+                !member.phone ? 'אין טלפון' : null,
+                visits.length === 0 ? 'אין ביקור' : null,
+                goals.length === 0 ? 'אין מטרת שיקום' : null,
+              ]
+                .filter(Boolean)
+                .join(' · ') || 'אין חוסר ידוע בנתוני האבטיפוס'}
+            </dd>
+          </div>
+        </dl>
+      </Panel>
 
       <Panel>
         <h2 className="mb-3 text-[16px] font-semibold">פרטים ושיוך</h2>

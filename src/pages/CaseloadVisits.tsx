@@ -2,12 +2,13 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { fetchUnitExtras } from '@/api/stubs'
 import { Panel } from '@/components/ui/card'
+import { getMember } from '@/data/mock'
 import { canRecordVisit, visibleUnits } from '@/lib/access'
 import { formatDateHe } from '@/lib/utils'
 import { useApp } from '@/state/AppContext'
 import type { Visit } from '@/types'
 
-type Row = Visit & { familyName: string }
+type Row = Visit & { familyName: string; personName: string }
 
 export function CaseloadVisits() {
   const { currentUser } = useApp()
@@ -26,6 +27,7 @@ export function CaseloadVisits() {
             return extras.visits.map((visit) => ({
               ...visit,
               familyName: unit.familyName,
+              personName: getMember(unit.id, visit.memberId)?.name ?? 'לא שויך אדם',
             }))
           }),
         )
@@ -48,7 +50,7 @@ export function CaseloadVisits() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="page-title">ביקורים</h1>
-          <p className="page-lede">ביקורים שכבר תועדו ביחידות שבהיקף שלך.</p>
+          <p className="page-lede">אדם, יחידה, מועד, והאם הביקור שייך לשיקום.</p>
         </div>
         {canRecordVisit(currentUser) && (
           <Link
@@ -72,20 +74,27 @@ export function CaseloadVisits() {
       )}
       {rows.length > 0 && (
         <Panel className="!p-0 overflow-hidden">
+          <div className="hidden border-b border-hairline px-5 py-2 text-[12px] font-semibold text-slate-gray sm:grid sm:grid-cols-[1.2fr_1fr_7rem_6rem_5rem]">
+            <span>אדם</span>
+            <span>יחידה</span>
+            <span>מועד</span>
+            <span>שיקום</span>
+            <span>פתיחה</span>
+          </div>
           <ul className="divide-y divide-hairline">
             {rows.map((visit) => (
               <li key={visit.id}>
                 <Link
                   to={`/units/${visit.unitId}/visits/${visit.id}`}
-                  className="block px-4 py-3 hover:bg-soft-cyan sm:px-5"
+                  className="grid gap-1 px-4 py-3 hover:bg-soft-cyan sm:grid-cols-[1.2fr_1fr_7rem_6rem_5rem] sm:items-center sm:px-5"
                 >
-                  <div className="text-[14px] font-semibold text-signal-blue">
-                    {visit.summary}
-                  </div>
-                  <div className="mt-1 text-[12px] text-slate-gray">
-                    משפחת {visit.familyName} · {formatDateHe(visit.date)} · {visit.visitedBy}
-                    {visit.visitTypeHe ? ` · ${visit.visitTypeHe}` : ''}
-                  </div>
+                  <span className="text-[14px] font-semibold text-ink-navy">{visit.personName}</span>
+                  <span className="text-[13px] text-slate-gray">משפחת {visit.familyName}</span>
+                  <span className="text-[13px] text-slate-gray">{formatDateHe(visit.date)}</span>
+                  <span className="text-[13px] text-slate-gray">
+                    {visit.activityAffiliation === 'rehab' ? 'שיקום' : 'שגרה'}
+                  </span>
+                  <span className="text-[13px] font-semibold text-signal-blue">פתח ביקור</span>
                 </Link>
               </li>
             ))}
