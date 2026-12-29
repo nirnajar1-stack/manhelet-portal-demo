@@ -218,7 +218,7 @@ export function PersonFile() {
                         <p className="text-[13px] text-slate-gray">אין עדכונים להצגה</p>
                       ) : (
                         <ul className="space-y-3">
-                          {[...(g.blocker ? [g.blocker] : []), ...g.observations.filter((o) => o.id !== g.blocker?.id)].slice(0, 3).map((o) => (
+                          {[...(g.blocker ? [g.blocker] : []), ...g.observations.filter((o) => o.id !== g.blocker?.id)].slice(0, 3).sort((a, b) => g.observations.indexOf(a) - g.observations.indexOf(b)).map((o) => (
                             <li key={o.id} className="text-[14px] leading-relaxed">
                               <div className="mb-0.5 flex flex-wrap items-center gap-2 text-[12px] text-slate-gray">
                                 <Badge tone={o.kind === 'blocker' ? 'danger' : 'muted'}>{observationKindLabelHe[o.kind]}</Badge>

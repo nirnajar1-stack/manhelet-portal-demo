@@ -326,13 +326,13 @@ export function RehabGoalDetail() {
 
           <Panel>
             <h2 className="mb-2 flex items-center gap-2 text-[15px] font-semibold">
-              פעילות אחרונה
+              פעילות אחרונה בכל שלבי המטרה
               {timeline[0] && (
                 <span className="rehab-pulse h-2 w-2 rounded-full bg-dusk-blue" aria-hidden />
               )}
             </h2>
             <ul className="space-y-2">
-              {timeline.slice(0, 8).map((ev, i) => (
+              {timeline.slice(0, 4).map((ev, i) => (
                 <li
                   key={ev.id}
                   className={cn(
@@ -340,7 +340,7 @@ export function RehabGoalDetail() {
                     i === 0 ? 'border-gold' : 'border-dusk-blue/50',
                   )}
                 >
-                  <div className="text-[11px] text-mist-gray">
+                  <div className="text-[12px] text-slate-gray">
                     {formatRelativeHe(ev.occurredAt)}
                     {ev.actorNameHe ? ` · ${ev.actorNameHe}` : ''}
                   </div>
@@ -942,7 +942,7 @@ function StageWorkspace({
                     <ul className="mt-3 space-y-2 border-s-2 border-hairline ps-3">
                       {comments.map((c) => (
                         <li key={c.id}>
-                          <div className="text-[11px] text-mist-gray">
+                          <div className="text-[12px] text-slate-gray">
                             {c.authorNameHe} · {formatRelativeHe(c.createdAt)}
                           </div>
                           <p className="text-[13px]">{c.bodyHe}</p>

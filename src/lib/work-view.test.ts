@@ -4,13 +4,21 @@ import { chatterSeed, tasks, users } from '@/data/mock'
 import { filterChatterForUser } from '@/lib/access'
 import { searchPortal } from '@/lib/portal-search'
 import { compareTasks, taskInView } from '@/lib/task-queue'
-import { buildActivity, goalSummary, goalsFor } from '@/lib/work-view'
+import { taskReasons, buildActivity, goalSummary, goalsFor } from '@/lib/work-view'
 
 const nir = users.find((u) => u.id === 'u-nir')!
 const dana = users.find((u) => u.id === 'u-dana')!
 const t1001 = tasks.find((t) => t.id === 't-1001')!
 
 describe('work view', () => {
+  it('keeps the attention flag visible where it can be toggled', () => {
+    const urgent = { ...t1001, priority: 'urgent' as const, needsAttention: true }
+    const labels = (u: typeof nir, flag: boolean) => taskReasons(urgent, u, undefined, flag).map((x) => x.label)
+    expect(labels(nir, true)).toContain('דורש טיפול')
+    expect(labels(nir, false)).not.toContain('דורש טיפול')
+    expect(labels(dana, true)).not.toContain('דורש טיפול')
+  })
+
   it('shows each reply once and skips planned visits', () => {
     const messages = filterChatterForUser(dana, chatterSeed.filter((m) => m.taskId === 't-1001'))
     const items = buildActivity({

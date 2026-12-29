@@ -212,8 +212,8 @@ export function UnitCase() {
             docs.map((d) => (
               <div key={d.id} className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
                 <div>
-                  <div className="text-[14px] font-medium">{d.name}</div>
-                  <div className="text-[12px] text-slate-gray">{d.kind}</div>
+                  <div className="text-[14px] font-medium">{d.name.replace(/\.[a-z]+$/i, '')}</div>
+                  <div className="text-[12px] text-slate-gray">{d.kind} · {d.name.split('.').at(-1)?.toUpperCase()}</div>
                 </div>
                 <span className="text-[13px] text-slate-gray">{formatDateHe(d.updatedAt)}</span>
               </div>

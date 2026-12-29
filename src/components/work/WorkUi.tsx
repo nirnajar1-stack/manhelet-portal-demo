@@ -169,11 +169,11 @@ export function Tabs<T extends string>({
   )
 }
 
-export function Reasons({ task }: { task: Task }) {
+export function Reasons({ task, showFlag }: { task: Task; showFlag?: boolean }) {
   const { currentUser, seenReplyIds } = useApp()
   return (
     <>
-      {taskReasons(task, currentUser, new Set(seenReplyIds)).map((reason) => (
+      {taskReasons(task, currentUser, new Set(seenReplyIds), showFlag).map((reason) => (
         <Badge key={reason.label} tone={reason.tone} className="text-[12px]">
           {reason.label}
         </Badge>

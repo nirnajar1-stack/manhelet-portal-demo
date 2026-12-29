@@ -144,7 +144,7 @@ export function TaskDetail() {
         badges={
           <>
             {(isMatam || terminal) && <StatusBadge task={task} />}
-            <Reasons task={task} />
+            <Reasons task={task} showFlag />
           </>
         }
         lede={

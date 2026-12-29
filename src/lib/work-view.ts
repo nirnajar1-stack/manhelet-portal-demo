@@ -79,12 +79,16 @@ export interface Reason {
 }
 
 /** Why a task stands out. Overdue is shown with the due date. */
-export function taskReasons(task: Task, viewer: User, seen?: ReadonlySet<string>): Reason[] {
+export function taskReasons(task: Task, viewer: User, seen?: ReadonlySet<string>, showFlag = false): Reason[] {
   if (isTerminalTask(task)) return []
   const reasons: Reason[] = []
+  const flagged = task.needsAttention && viewer.role === 'matam'
   if (showsNewReply(task, seen)) reasons.push({ label: 'תגובה חדשה', tone: 'accent' })
-  if (task.priority === 'urgent') reasons.push({ label: 'דחופה', tone: 'danger' })
-  else if (task.needsAttention && viewer.role === 'matam') reasons.push({ label: 'דורש טיפול', tone: 'danger' })
+  if (task.priority === 'urgent') {
+    reasons.push({ label: 'דחופה', tone: 'danger' })
+    // Where the flag can be toggled, its current state must stay visible.
+    if (showFlag && flagged) reasons.push({ label: 'דורש טיפול', tone: 'danger' })
+  } else if (flagged) reasons.push({ label: 'דורש טיפול', tone: 'danger' })
   else if (task.priority === 'high') reasons.push({ label: `עדיפות ${priorityLabel.high}`, tone: 'warning' })
   return reasons
 }

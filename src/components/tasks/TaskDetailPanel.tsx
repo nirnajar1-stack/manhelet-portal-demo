@@ -172,7 +172,7 @@ export function TaskDetailPanel({
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
               <StatusBadge task={task} />
-              <Reasons task={task} />
+              <Reasons task={task} showFlag />
               <span className="text-[12px] tabular-nums text-slate-gray">{task.number}</span>
             </div>
             <h2 id={titleId} className="mt-2 text-[18px] font-semibold leading-snug text-ink-navy">
