@@ -108,7 +108,7 @@ export const units: TreatmentUnit[] = [
     needsAttention: true,
     matamId: 'u-nir',
     summary:
-      'דניאל נערך להכשרה מקצועית, שממתינה לאישור תקציבי. רות, אחותו, מלווה אותו ביום־יום וביקשה תמיכה לעצמה.',
+      'דניאל נערך להכשרה מקצועית ולחזרה לעבודה. רות, אחותו, מלווה אותו ביום־יום.',
     members: [
       { id: 'm-miz-1', name: 'דניאל מזרחי', relation: 'בן משפחה', phone: '050-0000201' },
       { id: 'm-miz-2', name: 'רות מזרחי', relation: 'אחות', phone: '050-0000202' },
@@ -135,7 +135,7 @@ export const units: TreatmentUnit[] = [
     lastActivityAt: '2026-12-28T08:55:00',
     needsAttention: true,
     matamId: 'u-nir',
-    summary: 'עידן ממתין לבדיקת זכאות לסיוע בבית. שירה ביקשה מפגש משפחתי לפני סוף השנה.',
+    summary: 'עידן ממתין לבדיקת זכאות לסיוע בבית. שירה שותפה לליווי המשפחתי.',
     members: [
       { id: 'm-bit-1', name: 'עידן ביטון', relation: 'בן משפחה', phone: '050-0000401' },
       { id: 'm-bit-2', name: 'שירה ביטון', relation: 'בת זוג', phone: '050-0000402' },
