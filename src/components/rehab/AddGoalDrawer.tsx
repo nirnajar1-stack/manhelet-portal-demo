@@ -302,7 +302,7 @@ export function AddGoalDrawer({
           {step === 3 && selected && (
             <div className="space-y-3">
               <p className="text-[13px] text-slate-gray">
-                התאמה למופע האישי בלבד — בנק המטרות לא משתנה.
+                השינוי חל רק על המטרה של אדם זה.
               </p>
               <label className="block space-y-1">
                 <span className="text-[13px] font-semibold">גורם אחראי</span>

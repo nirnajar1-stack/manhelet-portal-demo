@@ -4,8 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { CheckCircle2, Filter, Save } from 'lucide-react'
 import { TaskDetailPanel } from '@/components/tasks/TaskDetailPanel'
 import { TaskList } from '@/components/tasks/TaskList'
-import { AssumptionBanner } from '@/components/ui/assumption'
-import { Badge } from '@/components/ui/badge'
+import { Due, Holder, PageHeader, Reasons, StatusBadge } from '@/components/work/WorkUi'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -19,29 +18,40 @@ import {
 import { canCreateTask, matamCaseloadTasks, visibleTasks, visibleUnits } from '@/lib/access'
 import {
   countTaskView,
-  isOverdue,
   selectTaskRows,
   type SortDir,
   type TaskSortKey,
   type TaskView,
 } from '@/lib/task-queue'
 import { cn, formatDateHe, formatRelativeHe } from '@/lib/utils'
+import { handlerLabel } from '@/lib/work-view'
 import { useApp } from '@/state/AppContext'
 import type { Task, TaskPriority, TaskStatus } from '@/types'
 
 const SAVED_VIEW_KEY = 'manhelet-task-center-view'
-const VIEWS: { id: TaskView; label: string }[] = [
-  { id: 'treatment', label: 'לטיפול' },
-  { id: 'open', label: 'פתוחות' },
-  { id: 'waiting', label: 'ממתינות' },
-  { id: 'done', label: 'הושלמו' },
-  { id: 'all', label: 'הכול' },
+type ViewDef = { id: TaskView; label: string; hint: string }
+const MATAM_VIEWS: ViewDef[] = [
+  { id: 'treatment', label: 'דורשות התייחסות', hint: 'משימות בעדיפות גבוהה, באיחור, עם תגובה חדשה או עם סימון «דורש טיפול»' },
+  { id: 'active', label: 'כל הפעילות', hint: 'כל המשימות שטרם הושלמו' },
+  { id: 'open', label: 'פתוחות ובטיפול', hint: 'משימות בסטטוס פתוחה או בטיפול' },
+  { id: 'waiting', label: 'ממתינות', hint: 'משימות בסטטוס ממתינה' },
+  { id: 'done', label: 'הושלמו', hint: 'משימות שהושלמו או נסגרו' },
 ]
-const SORTS: { id: TaskSortKey; label: string }[] = [
-  { id: 'updated', label: 'עדכון אחרון' },
-  { id: 'due', label: 'יעד' },
-  { id: 'priority', label: 'דחיפות' },
-  { id: 'created', label: 'יצירה' },
+const GOV_VIEWS: ViewDef[] = [
+  { id: 'mine', label: 'הופנו אליי', hint: 'משימות פתוחות שהופנו למענה שלך' },
+  { id: 'active', label: 'כל הפעילות', hint: 'כל המשימות הפתוחות שבהן יש לך חלק' },
+  { id: 'done', label: 'הושלמו', hint: 'משימות שהמת״ם סגר' },
+  { id: 'all', label: 'הכול', hint: 'כל המשימות שבהן יש לך חלק' },
+]
+const SORTS: { value: string; label: string }[] = [
+  { value: 'urgency:desc', label: 'הדחופות תחילה' },
+  { value: 'due:asc', label: 'היעד הקרוב תחילה' },
+  { value: 'due:desc', label: 'היעד הרחוק תחילה' },
+  { value: 'updated:desc', label: 'עודכנו לאחרונה' },
+  { value: 'updated:asc', label: 'לא עודכנו זמן רב' },
+  { value: 'priority:desc', label: 'עדיפות גבוהה תחילה' },
+  { value: 'created:desc', label: 'נפתחו לאחרונה' },
+  { value: 'created:asc', label: 'הוותיקות תחילה' },
 ]
 const STATUSES: TaskStatus[] = [
   'open',
@@ -59,12 +69,12 @@ function namesOf(task: Task) {
   }
 }
 
-function readView(value: string | null): TaskView {
-  return VIEWS.some((view) => view.id === value) ? (value as TaskView) : 'treatment'
+function readView(value: string | null, views: ViewDef[]): TaskView {
+  return views.some((view) => view.id === value) ? (value as TaskView) : views[0].id
 }
 
 function readSort(value: string | null): TaskSortKey {
-  return SORTS.some((sort) => sort.id === value) ? (value as TaskSortKey) : 'updated'
+  return SORTS.some((sort) => sort.value.startsWith(`${value}:`)) ? (value as TaskSortKey) : 'urgency'
 }
 
 function readDir(value: string | null): SortDir {
@@ -94,6 +104,7 @@ export function TaskCenter() {
   const [params, setParams] = useSearchParams()
   const [ready, setReady] = useState(false)
   const [filtersOpen, setFiltersOpen] = useState(false)
+  const [inlineOpen, setInlineOpen] = useState(false)
   const [wide, setWide] = useState(
     () =>
       typeof window !== 'undefined' &&
@@ -103,7 +114,9 @@ export function TaskCenter() {
   const allowCreate = canCreateTask(currentUser)
   const seen = useMemo(() => new Set(seenReplyIds), [seenReplyIds])
 
-  const view = readView(params.get('view'))
+  const isGov = currentUser.role === 'molecule'
+  const views = isGov ? GOV_VIEWS : MATAM_VIEWS
+  const view = readView(params.get('view'), views)
   const sort = readSort(params.get('sort'))
   const dir = readDir(params.get('dir'))
   const unitId = params.get('unit') ?? 'all'
@@ -200,6 +213,7 @@ export function TaskCenter() {
       dueFrom: dueFrom || undefined,
       dueTo: dueTo || undefined,
       seenReplyIds: seen,
+      viewerId: currentUser.id,
     }),
     [
       unitId,
@@ -213,6 +227,7 @@ export function TaskCenter() {
       dueFrom,
       dueTo,
       seen,
+      currentUser.id,
     ],
   )
 
@@ -229,7 +244,7 @@ export function TaskCenter() {
     [accessibleTasks, view, filters, searchQuery, sort, dir],
   )
 
-  const viewTabs = VIEWS.map((item) => ({
+  const viewTabs = views.map((item) => ({
     ...item,
     count: countTaskView(accessibleTasks, item.id, {
       filters,
@@ -304,10 +319,12 @@ export function TaskCenter() {
       return
     }
     updateParams({
-      sort: next === 'updated' ? null : next,
-      dir: next === 'due' || next === 'created' ? 'asc' : null,
+      sort: next,
+      dir: next === 'due' ? 'asc' : 'desc',
     })
   }
+
+  const filterCount = [unitId !== 'all', memberId !== 'all', domain !== 'all', status, priority, waitingOnId !== 'all', rehab !== 'all', updatesOnly, dueFrom, dueTo].filter(Boolean).length
 
   const filterControls = (
     <FilterControls
@@ -334,102 +351,92 @@ export function TaskCenter() {
       domains={domains}
       waiting={waitingOptions.map((user) => ({
         value: user.id,
-        label: user.name,
+        label: handlerLabel(user.id),
       }))}
       onChange={updateParams}
-      onClear={filtersActive ? clearFilters : undefined}
     />
   )
 
   return (
-    <div className="page-stack motion-fade-in">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
-        <div>
-          <h1 className="page-title">מרכז המשימות והמעקב</h1>
-          <p className="page-lede" role="status">
-            {ready ? `${filtered.length} משימות בתצוגה` : 'טוען משימות…'}
-            <span className="meta-xs-hide"> · לפי הרשאות שיוך יחידות</span>
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2.5">
-          {allowCreate && (
-            <Button size="sm" asChild>
-              <Link to="/tasks/new">+ משימה חדשה</Link>
+    <div className="page-stack">
+      <PageHeader
+        title={isGov ? 'המשימות שלי' : 'משימות'}
+        lede={views.find((item) => item.id === view)?.hint}
+        actions={
+          allowCreate ? (
+            <Button asChild>
+              <Link to="/tasks/new">משימה חדשה</Link>
             </Button>
-          )}
-          <Button
-            size="sm"
-            variant="ghost"
-            className="hidden sm:inline-flex"
-            onClick={saveView}
-          >
-            <Save className="h-3.5 w-3.5" aria-hidden />
-            שמירת תצוגה
-          </Button>
-          {hasSavedView && (
-            <Button
-              size="sm"
-              variant="outline"
-              className="hidden sm:inline-flex"
-              onClick={restoreView}
-            >
-              שחזור תצוגה
-            </Button>
-          )}
-        </div>
-      </div>
-
-      <AssumptionBanner className="hidden sm:flex">
-        שורת התצוגות היא מקור הסינון. המונה בכל תצוגה הוא מספר המשימות שמופיעות
-        בה. «דורש טיפול» הוא אינדיקטור נפרד מסטטוס.
-      </AssumptionBanner>
+          ) : undefined
+        }
+      />
 
       <div className="overflow-hidden rounded-xl border border-hairline bg-paper">
-        <div className="flex flex-col gap-3 border-b border-hairline px-4 py-3.5">
-          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+        <div
+          className="flex flex-wrap gap-1 border-b border-hairline px-3 py-2"
+          role="tablist"
+          aria-label="תצוגות משימות"
+        >
+          {viewTabs.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={view === tab.id}
+              onClick={() => updateParams({ view: tab.id, task: null })}
+              className={cn(
+                'filter-chip shrink-0 cursor-pointer gap-1.5 !px-3 !text-[13px]',
+                view === tab.id ? 'filter-chip-active' : 'filter-chip-idle',
+              )}
+            >
+              {tab.label}
+              <span className="font-semibold tabular-nums">{tab.count}</span>
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-col gap-3 border-b border-hairline px-4 py-3">
+          <div className="flex items-center gap-2">
             <Input
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
-              placeholder="חיפוש לפי כותרת, מספר, תיאור, אדם או יחידה"
+              placeholder="חיפוש משימה, אדם או משפחה"
               aria-label="חיפוש משימות"
-              className="h-11 border-hairline bg-cloud/60 sm:h-10 sm:max-w-md"
+              className="h-10 min-w-0 flex-1 sm:max-w-sm"
             />
             <Button
               variant="outline"
-              size="sm"
-              className="min-h-11 sm:hidden"
-              onClick={() => setFiltersOpen(true)}
-              aria-expanded={filtersOpen}
+              className="shrink-0"
+              onClick={() =>
+                window.matchMedia('(min-width: 640px)').matches
+                  ? setInlineOpen((open) => !open)
+                  : setFiltersOpen(true)
+              }
+              aria-expanded={filtersOpen || inlineOpen}
             >
-              <Filter className="h-4 w-4" />
-              סינון ומיון
+              <Filter className="h-4 w-4" aria-hidden />
+              סינון
+              {filterCount > 0 && <span className="rounded-full bg-ink-navy px-1.5 text-[12px] text-paper">{filterCount}</span>}
             </Button>
-            <label className="hidden items-center gap-2 text-[12px] text-slate-gray sm:inline-flex">
-              <span>מיון</span>
-              <select
-                aria-label="מיון משימות"
-                value={`${sort}:${dir}`}
-                onChange={(event) => {
-                  const [nextSort, nextDir] = event.target.value.split(':')
-                  updateParams({
-                    sort: nextSort === 'updated' ? null : nextSort,
-                    dir: nextDir === 'desc' ? null : nextDir,
-                  })
-                }}
-                className="h-10 cursor-pointer rounded-[10px] border border-hairline bg-paper px-2.5 text-[12px] text-ink-navy"
-              >
-                {SORTS.flatMap((item) => [
-                  <option key={`${item.id}:desc`} value={`${item.id}:desc`}>
-                    {item.label} · יורד
-                  </option>,
-                  <option key={`${item.id}:asc`} value={`${item.id}:asc`}>
-                    {item.label} · עולה
-                  </option>,
-                ])}
-              </select>
-            </label>
+            <div className="ms-auto hidden sm:block">
+              <SortSelect sort={sort} dir={dir} onChange={updateParams} />
+            </div>
           </div>
-          <div className="hidden sm:block">{filterControls}</div>
+          {inlineOpen && (
+            <div className="hidden space-y-3 rounded-lg bg-cloud p-3 sm:block">
+              {filterControls}
+              <div className="flex gap-2">
+                <Button size="sm" variant="ghost" onClick={saveView}>
+                  <Save className="h-3.5 w-3.5" aria-hidden />
+                  שמירת הסינון
+                </Button>
+                {hasSavedView && (
+                  <Button size="sm" variant="ghost" onClick={restoreView}>
+                    טעינת סינון שמור
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
           <ActiveFilters
             unitId={unitId}
             memberId={memberId}
@@ -452,30 +459,11 @@ export function TaskCenter() {
           />
         </div>
 
-        <div
-          className="flex flex-wrap gap-1.5 border-b border-hairline bg-soft-cyan/40 px-3 py-2.5 sm:gap-1 sm:py-2"
-          role="tablist"
-          aria-label="תצוגות משימות"
-        >
-          {viewTabs.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={view === tab.id}
-              onClick={() =>
-                updateParams({ view: tab.id === 'treatment' ? null : tab.id })
-              }
-              className={cn(
-                'filter-chip shrink-0 cursor-pointer',
-                view === tab.id ? 'filter-chip-active' : 'filter-chip-idle',
-              )}
-            >
-              {tab.label}
-              <span>{` (${tab.count})`}</span>
-            </button>
-          ))}
-        </div>
+        {explicit && !filtered.some((task) => task.id === explicit.id) && (
+          <p className="border-b border-hairline bg-cloud px-4 py-2 text-[13px] text-slate-gray">
+            המשימה שמוצגת בפרטים כבר אינה שייכת לתצוגה הזו.
+          </p>
+        )}
 
         {!ready ? (
           <p className="px-4 py-12 text-center text-[14px] text-slate-gray" role="status">
@@ -486,7 +474,7 @@ export function TaskCenter() {
             <div
               className={cn(
                 'hidden xl:grid',
-                explicit && 'xl:grid-cols-[minmax(0,1fr)_22rem]',
+                explicit && 'xl:grid-cols-[minmax(0,1fr)_25rem]',
               )}
             >
               <div className="min-w-0">
@@ -503,12 +491,13 @@ export function TaskCenter() {
                   onClear={clearFilters}
                 />
               </div>
-              {explicit && (
+              {explicit && wide && (
                 <div className="min-h-0 min-w-0 border-s border-hairline">
                   <TaskDetailPanel
                     key={explicit.id}
                     task={explicit}
                     variant="side"
+                    onClose={() => updateParams({ task: null })}
                   />
                 </div>
               )}
@@ -531,13 +520,6 @@ export function TaskCenter() {
           </>
         )}
       </div>
-
-      {explicit && !filtered.some((task) => task.id === explicit.id) && (
-        <p className="text-[13px] text-slate-gray">
-          המשימה {explicit.number} נשארת פתוחה בפרטים, והיא אינה מופיעה בתצוגה
-          הנוכחית אחרי העדכון.
-        </p>
-      )}
 
       {filtersOpen && (
         <ScreenOverlay>
@@ -608,7 +590,6 @@ function FilterControls({
   domains,
   waiting,
   onChange,
-  onClear,
 }: {
   unitId: string
   memberId: string
@@ -627,10 +608,9 @@ function FilterControls({
   domains: string[]
   waiting: { value: string; label: string }[]
   onChange: (patch: Record<string, string | null>) => void
-  onClear?: () => void
 }) {
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
       <Select
         label="יחידה"
         value={unitId}
@@ -644,11 +624,11 @@ function FilterControls({
         options={[{ value: 'all', label: 'כל האנשים' }, ...members]}
       />
       <Select
-        label="סיווג"
+        label="תחום"
         value={domain}
         onChange={(value) => onChange({ domain: value === 'all' ? null : value })}
         options={[
-          { value: 'all', label: 'כל הסיווגים' },
+          { value: 'all', label: 'כל התחומים' },
           ...domains.map((item) => ({ value: item, label: item })),
         ]}
       />
@@ -662,13 +642,13 @@ function FilterControls({
         ]}
       />
       <Select
-        label="דחיפות"
+        label="עדיפות"
         value={priority}
         onChange={(value) =>
           onChange({ priority: value === 'all' ? null : value })
         }
         options={[
-          { value: 'all', label: 'כל הדחיפויות' },
+          { value: 'all', label: 'כל העדיפויות' },
           ...PRIORITIES.map((item) => ({
             value: item,
             label: priorityLabel[item],
@@ -676,7 +656,7 @@ function FilterControls({
         ]}
       />
       <Select
-        label="ממתין ל"
+        label="ממתינה ל"
         value={waitingOnId}
         onChange={(value) =>
           onChange({ waiting: value === 'all' ? null : value })
@@ -693,27 +673,27 @@ function FilterControls({
           { value: 'routine', label: 'ללא שיוך שיקום' },
         ]}
       />
-      <label className="inline-flex min-h-11 items-center gap-2 text-[12px] text-slate-gray sm:min-h-10">
-        <span>מיעד</span>
+      <label className="flex min-w-0 flex-col gap-1 text-[12px] text-slate-gray">
+        <span className="font-medium">יעד מתאריך</span>
         <input
           type="date"
           value={dueFrom}
           aria-label="יעד מתאריך"
           onChange={(event) => onChange({ dueFrom: event.target.value || null })}
-          className="h-11 rounded-[10px] border border-hairline bg-paper px-2 text-[12px] sm:h-10"
+          className="h-10 w-full rounded-[10px] border border-hairline bg-paper px-2 text-[13px] text-ink-navy"
         />
       </label>
-      <label className="inline-flex min-h-11 items-center gap-2 text-[12px] text-slate-gray sm:min-h-10">
-        <span>עד יעד</span>
+      <label className="flex min-w-0 flex-col gap-1 text-[12px] text-slate-gray">
+        <span className="font-medium">יעד עד תאריך</span>
         <input
           type="date"
           value={dueTo}
           aria-label="יעד עד תאריך"
           onChange={(event) => onChange({ dueTo: event.target.value || null })}
-          className="h-11 rounded-[10px] border border-hairline bg-paper px-2 text-[12px] sm:h-10"
+          className="h-10 w-full rounded-[10px] border border-hairline bg-paper px-2 text-[13px] text-ink-navy"
         />
       </label>
-      <label className="inline-flex min-h-11 items-center gap-2 rounded-[10px] border border-hairline px-3 text-[12px] text-slate-gray sm:min-h-10">
+      <label className="inline-flex min-h-11 items-center gap-2 self-end text-[13px] text-ink-navy sm:min-h-10">
         <input
           type="checkbox"
           checked={updatesOnly}
@@ -722,41 +702,12 @@ function FilterControls({
           }
           className="accent-ink-navy"
         />
-        עדכונים חדשים
+        רק עם תגובה חדשה
       </label>
-      <label className="inline-flex min-h-11 items-center gap-2 text-[12px] text-slate-gray sm:hidden">
-        <span>מיון</span>
-        <select
-          aria-label="מיון משימות"
-          value={`${sort}:${dir}`}
-          onChange={(event) => {
-            const [nextSort, nextDir] = event.target.value.split(':')
-            onChange({
-              sort: nextSort === 'updated' ? null : nextSort,
-              dir: nextDir === 'desc' ? null : nextDir,
-            })
-          }}
-          className="h-11 flex-1 rounded-[10px] border border-hairline bg-paper px-2 text-[12px]"
-        >
-          {SORTS.flatMap((item) => [
-            <option key={`${item.id}:desc`} value={`${item.id}:desc`}>
-              {item.label} · יורד
-            </option>,
-            <option key={`${item.id}:asc`} value={`${item.id}:asc`}>
-              {item.label} · עולה
-            </option>,
-          ])}
-        </select>
+      <label className="flex flex-col gap-1 text-[12px] text-slate-gray sm:hidden">
+        <span className="font-medium">מיון</span>
+        <SortSelect sort={sort} dir={dir} onChange={onChange} />
       </label>
-      {onClear && (
-        <button
-          type="button"
-          className="min-h-11 text-start text-[12px] font-semibold text-signal-blue hover:underline sm:min-h-10"
-          onClick={onClear}
-        >
-          נקה סינונים
-        </button>
-      )}
     </div>
   )
 }
@@ -812,13 +763,13 @@ function ActiveFilters({
   if (waitingOnId !== 'all') {
     chips.push({
       key: 'waiting',
-      label: `ממתין ל${getUser(waitingOnId)?.name ?? ''}`,
+      label: `ממתינה ל${getUser(waitingOnId)?.name ?? ''}`,
     })
   }
   if (rehab === 'rehab') chips.push({ key: 'rehab', label: 'שיקום' })
   if (rehab === 'routine') chips.push({ key: 'rehab', label: 'ללא שיקום' })
-  if (updatesOnly) chips.push({ key: 'updates', label: 'עדכונים חדשים' })
-  if (dueFrom) chips.push({ key: 'dueFrom', label: `מיעד ${formatDateHe(dueFrom)}` })
+  if (updatesOnly) chips.push({ key: 'updates', label: 'תגובה חדשה' })
+  if (dueFrom) chips.push({ key: 'dueFrom', label: `יעד מ־${formatDateHe(dueFrom)}` })
   if (dueTo) chips.push({ key: 'dueTo', label: `עד ${formatDateHe(dueTo)}` })
   if (chips.length === 0) return null
   return (
@@ -860,12 +811,12 @@ function Select({
   options: { value: string; label: string }[]
 }) {
   return (
-    <label className="inline-flex min-h-11 items-center gap-2 text-[12px] text-slate-gray sm:min-h-10">
+    <label className="flex min-w-0 flex-col gap-1 text-[12px] text-slate-gray">
       <span className="font-medium">{label}</span>
       <select
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="h-11 min-h-11 flex-1 cursor-pointer rounded-[10px] border border-hairline bg-paper px-2.5 text-[12px] text-ink-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-blue sm:h-10 sm:min-h-10 sm:flex-none"
+        className="h-10 w-full min-w-0 cursor-pointer rounded-[10px] border border-hairline bg-paper px-2 text-[13px] text-ink-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-blue"
         aria-label={label}
       >
         {options.map((option) => (
@@ -878,10 +829,29 @@ function Select({
   )
 }
 
+function SortSelect({ sort, dir, onChange }: { sort: TaskSortKey; dir: SortDir; onChange: (patch: Record<string, string | null>) => void }) {
+  const value = `${sort}:${dir}`
+  return (
+    <select
+      aria-label="מיון משימות"
+      value={value}
+      onChange={(event) => {
+        const [nextSort, nextDir] = event.target.value.split(':')
+        onChange({ sort: nextSort, dir: nextDir })
+      }}
+      className="h-10 cursor-pointer rounded-[10px] border border-hairline bg-paper px-2.5 text-[13px] text-ink-navy"
+    >
+      {!SORTS.some((item) => item.value === value) && <option value={value}>מיון מותאם</option>}
+      {SORTS.map((item) => (
+        <option key={item.value} value={item.value}>{item.label}</option>
+      ))}
+    </select>
+  )
+}
+
 const fullColumns =
-  'grid-cols-[minmax(0,1.7fr)_minmax(0,0.7fr)_minmax(0,0.8fr)_minmax(0,0.7fr)_minmax(0,0.75fr)_minmax(0,0.75fr)_minmax(0,0.6fr)_minmax(0,0.65fr)]'
-const compactColumns =
-  'grid-cols-[minmax(0,1.8fr)_minmax(0,0.8fr)_minmax(0,0.75fr)_minmax(0,0.65fr)]'
+  'grid-cols-[minmax(0,2.4fr)_minmax(0,1fr)_minmax(0,0.7fr)_minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,0.8fr)]'
+const compactColumns = 'grid-cols-[minmax(0,2.2fr)_minmax(0,1.1fr)_minmax(0,1fr)]'
 
 function TaskTable({
   tasks,
@@ -923,34 +893,22 @@ function TaskTable({
       <div className="min-w-0">
         <div
           className={cn(
-            'grid gap-2 border-b border-hairline bg-cloud/80 px-4 py-2.5 text-[12px] font-semibold text-slate-gray',
+            'grid gap-3 border-b border-hairline bg-cloud px-4 py-2.5 text-[12px] font-semibold text-slate-gray',
             columns,
           )}
           role="row"
         >
-          <SortHeader label="משימה" sortKey="created" active={sort} dir={dir} onSort={onSort} />
-          <span>אדם</span>
-          {compact ? (
-            <span>סטטוס</span>
-          ) : (
-            <>
-              <span>יחידה</span>
-              <span>סטטוס</span>
-              <span>אחראי</span>
-              <span>ממתין ל</span>
-            </>
-          )}
+          <span>משימה</span>
+          <span>עבור</span>
+          {!compact && <span>סטטוס</span>}
+          {!compact && <span>אצל מי</span>}
           <SortHeader label="יעד" sortKey="due" active={sort} dir={dir} onSort={onSort} />
-          {!compact && (
-            <SortHeader label="עדכון" sortKey="updated" active={sort} dir={dir} onSort={onSort} />
-          )}
+          {!compact && <SortHeader label="עדכון" sortKey="updated" active={sort} dir={dir} onSort={onSort} />}
         </div>
         <ul>
           {tasks.map((task) => {
             const unit = getUnit(task.unitId)
             const member = getMember(task.unitId, task.memberId)
-            const owner = getUser(task.ownerId)
-            const waiting = task.waitingOnIds.map(getUser).filter(Boolean)[0]
             return (
               <li key={task.id}>
                 <button
@@ -958,70 +916,34 @@ function TaskTable({
                   onClick={() => onSelect(task)}
                   aria-pressed={selectedId === task.id}
                   className={cn(
-                    'data-row grid w-full cursor-pointer items-center gap-2 border-b border-hairline px-4 py-3.5 text-start hover:bg-soft-cyan',
+                    'data-row grid w-full cursor-pointer items-center gap-3 border-b border-hairline px-4 py-3 text-start text-[13px] hover:bg-soft-cyan',
                     columns,
                     selectedId === task.id && 'bg-info-wash',
                   )}
                 >
                   <span className="min-w-0">
-                    <span className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-[12px] tabular-nums text-mist-gray">
-                        {task.number}
-                      </span>
-                      <span className="text-[11px] text-slate-gray">
-                        {priorityLabel[task.priority]}
-                      </span>
-                    </span>
-                    <span className="block truncate text-[13px] font-medium text-ink-navy">
-                      {task.title}
+                    <span className="block text-[14px] font-semibold text-ink-navy">{task.title}</span>
+                    <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[12px] text-slate-gray">
+                      <span>{task.domain}</span>
+                      <Reasons task={task} />
                     </span>
                   </span>
-                  <span className="min-w-0 truncate text-[12px] text-slate-gray">
-                    {member?.name ?? '—'}
-                    {compact ? (
-                      <span className="mt-0.5 block truncate text-[11px] text-mist-gray">
-                        משפחת {unit?.familyName ?? '—'}
-                      </span>
-                    ) : null}
-                  </span>
-                  {!compact && (
-                    <span className="min-w-0 truncate text-[12px] text-slate-gray">
-                      משפחת {unit?.familyName ?? '—'}
-                    </span>
-                  )}
-                  <span className="min-w-0 text-[12px]">
-                    <Badge tone={task.status === 'done' || task.status === 'closed' ? 'success' : task.status === 'waiting' ? 'warning' : 'info'}>
-                      {statusLabel[task.status]}
-                    </Badge>
-                    {isOverdue(task) && (
-                      <span className="mt-1 block text-[11px] font-semibold text-danger">
-                        חורגת
-                      </span>
-                    )}
-                    {task.needsAttention && task.status !== 'done' && task.status !== 'closed' && (
-                      <span className="mt-1 block text-[11px] font-semibold text-danger">
-                        דורש טיפול
+                  <span className="min-w-0">
+                    <span className="block text-ink-navy">{member?.name ?? `משפחת ${unit?.familyName ?? ''}`}</span>
+                    {compact && (
+                      <span className="block text-[12px]">
+                        <Holder task={task} />
                       </span>
                     )}
                   </span>
                   {!compact && (
                     <>
-                      <span className="min-w-0 truncate text-[12px] text-slate-gray">
-                        {owner?.name ?? '—'}
-                      </span>
-                      <span className="min-w-0 truncate text-[12px] text-slate-gray">
-                        {waiting?.name ?? '—'}
-                      </span>
+                      <span><StatusBadge task={task} /></span>
+                      <span className="min-w-0"><Holder task={task} /></span>
                     </>
                   )}
-                  <span className="text-[12px] text-mist-gray">
-                    {task.dueDate ? formatDateHe(task.dueDate) : '—'}
-                  </span>
-                  {!compact && (
-                    <span className="text-[12px] text-mist-gray">
-                      {formatRelativeHe(task.updatedAt)}
-                    </span>
-                  )}
+                  <span><Due task={task} /></span>
+                  {!compact && <span className="text-slate-gray">{formatRelativeHe(task.updatedAt)}</span>}
                 </button>
               </li>
             )
@@ -1079,7 +1001,7 @@ function EmptyState({
           ? 'נסו לנקות את החיפוש או את הסינון כדי לחזור לרשימה.'
           : canCreate
             ? 'אפשר לעבור לתצוגה אחרת או לפתוח משימה חדשה.'
-            : 'אפשר לעבור לתצוגה אחרת. יצירת משימה שמורה למת״ם.'}
+            : 'אפשר לעבור לתצוגה אחרת.'}
       </p>
       {filtersActive ? (
         <Button size="sm" variant="outline" onClick={onClear}>

@@ -3,13 +3,13 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { canCreateTask, canViewUnit } from '@/lib/access'
 import { RehabBreadcrumbs } from '@/components/rehab/RehabBreadcrumbs'
 import { RehabStageJourney } from '@/components/rehab/RehabStageJourney'
-import { AssumptionBanner } from '@/components/ui/assumption'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Panel } from '@/components/ui/card'
 import { Textarea } from '@/components/ui/input'
-import { getMember, getUnit } from '@/data/mock'
-import { formatRelativeHe, cn } from '@/lib/utils'
+import { getMember, getUnit, getUser, statusLabel } from '@/data/mock'
+import { formatDateHe, formatRelativeHe, cn } from '@/lib/utils'
+import { goalSummary, visitStatusLabel } from '@/lib/work-view'
 import {
   RehabWorkflowError,
   addComment,
@@ -69,8 +69,8 @@ export function RehabGoalDetail() {
 
   const timeline = useMemo(() => {
     void tick
-    return goalId ? buildTimeline(goalId, actor) : []
-  }, [goalId, tick, actor])
+    return goalId ? buildTimeline(goalId, actor, tasks) : []
+  }, [goalId, tick, actor, tasks])
 
   const prog = goal ? goalProgress(goal.id) : { total: 0, completed: 0, pct: 0 }
   const unit = goal ? getUnit(goal.portalUnitId) : undefined
@@ -117,7 +117,7 @@ export function RehabGoalDetail() {
     return (
       <Panel>
         <p className="text-[14px] text-slate-gray">
-          אין הרשאה לצפות ביחידת טיפול זו — אינה בשיוך המשתמש הנוכחי.
+          התיק אינו משויך אליך.
         </p>
         <Link to="/units" className="mt-3 inline-flex text-signal-blue hover:underline">
           חזרה לרשימת היחידות
@@ -127,6 +127,8 @@ export function RehabGoalDetail() {
   }
 
   const canWrite = canWriteRehabMember(actor, goal.portalMemberId)
+  const blocker = goalSummary(goal, currentUser).blocker
+  const personHref = `/units/${goal.portalUnitId}/people/${goal.portalMemberId}`
 
   function refresh() {
     setTick((x) => x + 1)
@@ -193,11 +195,11 @@ export function RehabGoalDetail() {
           },
           {
             label: member?.name ?? 'בן משפחה',
-            to: `/units/${goal.portalUnitId}?tab=rehab`,
+            to: personHref,
           },
           {
             label: 'שיקום',
-            to: `/units/${goal.portalUnitId}?tab=rehab`,
+            to: `${personHref}?tab=rehab`,
           },
           { label: goal.nameHe },
         ]}
@@ -227,12 +229,8 @@ export function RehabGoalDetail() {
             )}
           </div>
           <p className="mt-1 text-[13px] text-slate-gray">
-            {member?.name ?? '—'} · אחראי {goal.ownerNameHe ?? '—'} · התחלה{' '}
-            {goal.startDate ?? '—'} · יעד {goal.targetDate ?? '—'}
-          </p>
-          <p className="mt-1 text-[13px] text-mist-gray">
-            התקדמות: {prog.completed}/{prog.total} שלבים ({prog.pct}%) · תבנית
-            v{goal.pinnedTemplateVersion}
+            <Link to={personHref} className="font-medium text-signal-blue hover:underline">{member?.name ?? '—'}</Link> · אחראי: {goal.ownerNameHe ?? '—'} · התחלה{' '}
+            {goal.startDate ? formatDateHe(goal.startDate) : '—'} · יעד {goal.targetDate ? formatDateHe(goal.targetDate) : 'לא נקבע'}
           </p>
           {goal.outcome && (
             <p className="mt-1 text-[13px]">
@@ -249,18 +247,13 @@ export function RehabGoalDetail() {
         </div>
       </div>
 
-      <Panel>
-        <p className="text-[14px] text-ink-navy">
-          {activeStage
-            ? `השלב הפעיל: ${activeStage.nameHe}`
-            : 'אין שלב פעיל כרגע'}
+      {blocker && (
+        <p className="rounded-lg bg-danger-bg px-4 py-3 text-[14px] text-danger">
+          <span className="font-semibold">חסם: </span>
+          {blocker.bodyHe}
         </p>
-        <p className="mt-1 text-[13px] text-slate-gray">
-          {canWrite
-            ? 'הפעולה הבאה המותרת היא תיעוד בשלב הפעיל.'
-            : 'צפייה בלבד. כתיבה בשיקום אינה בתפקיד זה.'}
-        </p>
-      </Panel>
+      )}
+      {!canWrite && <p className="text-[13px] text-slate-gray">צפייה בלבד</p>}
 
       <RehabStageJourney
         stages={stages}
@@ -324,30 +317,12 @@ export function RehabGoalDetail() {
         </div>
 
         <aside className="space-y-3">
-          <Panel className="space-y-2">
-            <h2 className="text-[15px] font-semibold">סיכום מטרה</h2>
-            <dl className="space-y-1.5 text-[13px]">
-              <div className="flex justify-between gap-2">
-                <dt className="text-slate-gray">סטטוס</dt>
-                <dd>{goalMgmtLabelHe[goal.mgmtStatus]}</dd>
-              </div>
-              <div className="flex justify-between gap-2">
-                <dt className="text-slate-gray">אחראי</dt>
-                <dd>{goal.ownerNameHe ?? '—'}</dd>
-              </div>
-              <div className="flex justify-between gap-2">
-                <dt className="text-slate-gray">התקדמות</dt>
-                <dd>
-                  {prog.completed}/{prog.total}
-                </dd>
-              </div>
-            </dl>
-            {goal.notesHe && (
-              <p className="border-t border-hairline pt-2 text-[13px] text-slate-gray">
-                {goal.notesHe}
-              </p>
-            )}
-          </Panel>
+          {goal.notesHe && (
+            <Panel className="space-y-2">
+              <h2 className="text-[15px] font-semibold">רקע</h2>
+              <p className="text-[13px] text-slate-gray">{goal.notesHe}</p>
+            </Panel>
+          )}
 
           <Panel>
             <h2 className="mb-2 flex items-center gap-2 text-[15px] font-semibold">
@@ -369,7 +344,7 @@ export function RehabGoalDetail() {
                     {formatRelativeHe(ev.occurredAt)}
                     {ev.actorNameHe ? ` · ${ev.actorNameHe}` : ''}
                   </div>
-                  <div className="text-[13px]">{ev.titleHe}</div>
+                  {ev.href ? <Link to={ev.href} className="text-[13px] text-signal-blue hover:underline">{ev.titleHe}</Link> : <div className="text-[13px]">{ev.titleHe}</div>}
                 </li>
               ))}
               {timeline.length === 0 && (
@@ -378,7 +353,7 @@ export function RehabGoalDetail() {
             </ul>
           </Panel>
 
-          {activeStage && (
+          {activeStage && selected?.id !== activeStage.id && (
             <Panel className="bg-soft-cyan/50">
               <p className="text-[12px] font-semibold text-slate-gray">
                 פעולה מומלצת
@@ -438,10 +413,6 @@ function CloseGoalPanel({
 
   return (
     <Panel className="space-y-3 border-gold/40">
-      <AssumptionBanner>
-        סיום מטרה נפרד מהשלמת כל השלבים — תוצאת השיקום נבחרת במפורש. אחוז השלמה אינו
-        מדד יחיד.
-      </AssumptionBanner>
       <h2 className="text-[16px] font-semibold">סיום מטרת שיקום — סיכום</h2>
       <ul className="space-y-1 text-[13px]">
         {stages.map((s) => (
@@ -561,7 +532,7 @@ function CompleteStageDialog({
           <li>
             תצפית אחרונה:{' '}
             {lastObs
-              ? `${observationKindLabelHe[lastObs.kind]} · ${lastObs.observedAt.slice(0, 10)}`
+              ? `${observationKindLabelHe[lastObs.kind]} · ${formatDateHe(lastObs.observedAt)}`
               : 'אין'}
           </li>
         </ul>
@@ -664,7 +635,7 @@ function StageWorkspace({
   )
   const visits = listVisitsForStage(stageId)
   const events = state.stageEvents.filter((e) => e.personalStageId === stageId)
-  const goalTimeline = buildTimeline(goal.id, actor).filter(
+  const goalTimeline = buildTimeline(goal.id, actor, tasks).filter(
     (e) => !e.personalStageId || e.personalStageId === stageId,
   )
 
@@ -701,7 +672,7 @@ function StageWorkspace({
           </h2>
           <p className="mt-0.5 text-[12px] text-mist-gray">
             {stageStatusLabelHe[stage.status]} · אחראי {stage.ownerNameHe ?? goal.ownerNameHe ?? '—'}{' '}
-            · התחלה {stage.startDate ?? '—'} · יעד {stage.targetDate ?? '—'}
+            {stage.startDate ? `· התחלה ${formatDateHe(stage.startDate)}` : ''} {stage.targetDate ? `· יעד ${formatDateHe(stage.targetDate)}` : ''}
           </p>
         </div>
         <div className="flex flex-wrap gap-1.5">
@@ -1055,17 +1026,17 @@ function StageWorkspace({
 
             {activityFilter !== 'obs' &&
               goalTimeline
-                .filter((ev) => !ev.kind.includes('observation'))
+                .filter((ev) => !ev.kind.includes('observation') && !(activityFilter === 'all' && ev.kind === 'comment'))
                 .map((ev) => (
                   <li
                     key={ev.id}
                     className="flex gap-2 border-s-2 border-hairline py-1 ps-3 text-[13px]"
                   >
                     <span className="shrink-0 text-[11px] text-mist-gray">
-                      {ev.occurredAt.replace('T', ' ').slice(0, 16)}
+                      {formatDateHe(ev.occurredAt)}
                     </span>
                     <span>
-                      {ev.titleHe}
+                      {ev.href ? <Link to={ev.href} className="text-signal-blue hover:underline">{ev.titleHe}</Link> : ev.titleHe}
                       {ev.actorNameHe ? ` · ${ev.actorNameHe}` : ''}
                     </span>
                   </li>
@@ -1076,13 +1047,11 @@ function StageWorkspace({
                 <p className="text-[14px] text-slate-gray">
                   אין תצפיות בשלב זה עדיין.
                 </p>
-                <Button
-                  className="mt-3"
-                  size="sm"
-                  onClick={() => setObsOpen(true)}
-                >
-                  הוספת תצפית ראשונה
-                </Button>
+                {canWrite && (
+                  <Button className="mt-3" size="sm" onClick={() => setObsOpen(true)}>
+                    הוספת תצפית ראשונה
+                  </Button>
+                )}
               </li>
             )}
           </ul>
@@ -1127,13 +1096,13 @@ function StageWorkspace({
                         </button>
                       </td>
                       <td className="px-2 py-2 text-slate-gray">
-                        {t?.status ?? '—'}
+                        {statusLabel[t.status]}
                       </td>
                       <td className="px-2 py-2 text-slate-gray">
-                        {t?.ownerId ?? '—'}
+                        {getUser(t.ownerId)?.name ?? '—'}
                       </td>
                       <td className="px-2 py-2 text-slate-gray">
-                        {t?.dueDate ?? '—'}
+                        {t.dueDate ? formatDateHe(t.dueDate) : '—'}
                       </td>
                       <td className="px-2 py-2">
                         {link.linkRole === 'primary' ? 'ראשי' : 'משני'}
@@ -1156,7 +1125,7 @@ function StageWorkspace({
           {visits.map((v) => (
             <li key={v.id} className="px-3 py-2 text-[13px]">
               <div className="font-medium">
-                {v.visitDate} · {v.visitTypeHe} · {v.status}
+                <Link to={`/units/${v.portalUnitId}/visits/${v.id}`} className="text-signal-blue hover:underline">{formatDateHe(v.visitDate)} · {v.visitTypeHe}</Link> · {visitStatusLabel[v.status]}
               </div>
               <p className="text-slate-gray line-clamp-2">{v.summaryHe}</p>
               <div className="text-[12px] text-mist-gray">
@@ -1185,9 +1154,9 @@ function StageWorkspace({
             {events.map((e) => (
               <li key={e.id}>
                 <span className="text-mist-gray">
-                  {e.occurredAt.replace('T', ' ').slice(0, 16)}
+                  {formatDateHe(e.occurredAt)}
                 </span>{' '}
-                {e.fromStatus ?? '—'} → {e.toStatus}
+                {e.fromStatus ? `${stageStatusLabelHe[e.fromStatus]} ← ` : ''}{stageStatusLabelHe[e.toStatus]}
                 {e.actorNameHe ? ` · ${e.actorNameHe}` : ''}
                 {e.reasonHe ? ` · ${e.reasonHe}` : ''}
               </li>

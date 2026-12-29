@@ -1,24 +1,20 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Lock, Users, X } from 'lucide-react'
+import { Lock, X } from 'lucide-react'
 import { ChannelSelect } from '@/components/tasks/ChannelSelect'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/input'
-import {
-  getMember,
-  getUnit,
-  getUser,
-  priorityLabel,
-  statusLabel,
-} from '@/data/mock'
+import { Due, Holder, Reasons, RehabLinks, StatusBadge, SubjectLinks } from '@/components/work/WorkUi'
+import { getUser, statusLabel } from '@/data/mock'
 import {
   CLOSE_DOCUMENTATION_MIN_CHARS,
   canCloseTask,
   canPostInternalChatter,
 } from '@/lib/access'
 import { isTerminalTask } from '@/lib/task-queue'
-import { cn, formatDateHe, formatRelativeHe } from '@/lib/utils'
+import { cn, formatRelativeHe } from '@/lib/utils'
+import { sharedAudience } from '@/lib/work-view'
 import { useApp } from '@/state/AppContext'
 import type { ChatterMessage, ChatterVisibility, Task } from '@/types'
 
@@ -100,7 +96,7 @@ export function TaskDetailPanel({
       setNote('')
       const msgs = await loadChatter(task.id)
       setMessages(latestMessages(msgs))
-      const message = 'התגובה נשמרה. הרשימה והמונים עודכנו.'
+      const message = 'התגובה נשלחה.'
       setFeedback(message)
       onAction?.(message)
     } finally {
@@ -127,7 +123,7 @@ export function TaskDetailPanel({
       setCloseDoc('')
       const msgs = await loadChatter(task.id)
       setMessages(latestMessages(msgs))
-      const message = 'המשימה נסגרה עם תיעוד. הרשימה והמונים עודכנו.'
+      const message = 'המשימה נסגרה.'
       setFeedback(message)
       onAction?.(message)
     } finally {
@@ -141,8 +137,8 @@ export function TaskDetailPanel({
     try {
       await toggleNeedsAttention(task.id, !task.needsAttention)
       const message = task.needsAttention
-        ? 'הוסר סימון דורש טיפול. הרשימה והמונים עודכנו.'
-        : 'סומן כדורש טיפול. הרשימה והמונים עודכנו.'
+        ? 'הסימון הוסר.'
+        : 'המשימה סומנה.'
       setFeedback(message)
       onAction?.(message)
     } finally {
@@ -158,19 +154,14 @@ export function TaskDetailPanel({
     )
   }
 
-  const unit = getUnit(task.unitId)
-  const member = getMember(task.unitId, task.memberId)
-  const owner = getUser(task.ownerId)
-  const waiting = task.waitingOnIds.map(getUser).filter(Boolean)
   const terminal = isTerminalTask(task)
+  const audience = sharedAudience(task, currentUser)
 
   return (
     <div
       className={cn(
         'flex min-h-0 flex-col overflow-hidden bg-paper',
-        variant === 'sheet'
-          ? 'h-dvh max-h-dvh'
-          : 'h-full max-h-[calc(100dvh-8rem)]',
+        variant === 'sheet' ? 'h-dvh max-h-dvh' : 'h-full',
       )}
       role={variant === 'sheet' ? 'dialog' : 'complementary'}
       aria-modal={variant === 'sheet' ? true : undefined}
@@ -179,202 +170,93 @@ export function TaskDetailPanel({
       <div className="border-b border-hairline px-4 py-4 sm:px-5">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[12px] font-medium tabular-nums text-mist-gray">
-                {task.number}
-              </span>
-              <Badge tone={statusTone(task.status)}>
-                {statusLabel[task.status]}
-              </Badge>
-              <Badge
-                tone={
-                  task.priority === 'urgent' || task.priority === 'high'
-                    ? 'danger'
-                    : 'info'
-                }
-              >
-                {priorityLabel[task.priority]}
-              </Badge>
-              {task.needsAttention && !terminal && (
-                <Badge tone="danger">דורש טיפול</Badge>
-              )}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <StatusBadge task={task} />
+              <Reasons task={task} />
+              <span className="text-[12px] tabular-nums text-slate-gray">{task.number}</span>
             </div>
-            <h2
-              id={titleId}
-              className="mt-2 text-[16px] font-semibold leading-snug tracking-tight text-ink-navy"
-            >
+            <h2 id={titleId} className="mt-2 text-[18px] font-semibold leading-snug text-ink-navy">
               {task.title}
             </h2>
           </div>
-          {variant === 'sheet' && (
-            <Button
-              ref={closeRef}
-              size="sm"
-              variant="ghost"
-              onClick={onClose}
-              aria-label="סגירת פרטי המשימה"
-            >
-              <X className="h-4 w-4" aria-hidden />
-              סגור
-            </Button>
-          )}
+          <Button ref={closeRef} size="icon" variant="ghost" className="shrink-0" onClick={onClose} aria-label="סגירת פרטי המשימה">
+            <X className="h-5 w-5" aria-hidden />
+          </Button>
         </div>
-        <dl className="mt-3 grid grid-cols-1 gap-1.5 text-[12px] text-slate-gray sm:grid-cols-2">
-          <div>
-            <dt className="inline">יעד: </dt>
-            <dd className="inline font-medium text-ink-navy">
-              {task.dueDate ? formatDateHe(task.dueDate) : 'לא נקבע'}
-            </dd>
-          </div>
-          <div>
-            <dt className="inline">אחראי: </dt>
-            <dd className="inline font-medium text-ink-navy">
-              {owner?.name ?? '—'}
-            </dd>
-          </div>
-          <div>
-            <dt className="inline">ממתין ל: </dt>
-            <dd className="inline font-medium text-ink-navy">
-              {waiting.length > 0
-                ? waiting.map((person) => person!.name).join(', ')
-                : 'אין'}
-            </dd>
-          </div>
-          <div>
-            <dt className="inline">אדם: </dt>
-            <dd className="inline font-medium text-ink-navy">
-              {member ? `${member.name} · ${member.relation}` : 'לא שויך'}
-            </dd>
-          </div>
-        </dl>
-        <p className="mt-2 text-[12px] text-slate-gray">
-          יחידה:{' '}
-          <Link
-            to={`/units/${task.unitId}`}
-            className="font-medium text-signal-blue hover:underline"
-          >
-            משפחת {unit?.familyName ?? '—'}
-          </Link>
-        </p>
+        <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[13px]">
+          <SubjectLinks task={task} />
+          {!terminal && <Holder task={task} />}
+          {!terminal && <Due task={task} prefix />}
+        </div>
       </div>
 
-      <div className="space-y-5 overflow-y-auto px-4 py-4 sm:px-5">
-        <div>
-          <p className="section-label mb-1.5">תיאור</p>
-          <p className="text-[13px] leading-relaxed text-ink-navy">
-            {task.description}
-          </p>
-          <p className="mt-1 text-[12px] text-mist-gray">
-            {task.domain} › {task.subDomain}
-            {task.activityAffiliation === 'rehab' ? ' · משויכת לשיקום' : ''}
-          </p>
+      <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-5">
+        <div className="space-y-2">
+          <p className="text-[14px] leading-relaxed text-ink-navy">{task.description}</p>
+          <p className="text-[12px] text-slate-gray">{task.domain} · {task.subDomain}</p>
+          <RehabLinks primary={task.rehabPrimaryStageId} secondary={task.rehabSecondaryStageIds} />
         </div>
 
-        <div>
-          <p className="section-label mb-1.5">חמש התגובות האחרונות</p>
+        <div className="border-t border-hairline pt-3">
+          <h3 className="mb-2 text-[14px] font-semibold">שיחה</h3>
           {loadingMessages ? (
-            <p className="text-[12px] text-slate-gray" role="status">
-              טוען תגובות…
-            </p>
+            <p className="text-[13px] text-slate-gray" role="status">טוען תגובות…</p>
           ) : messages.length === 0 ? (
-            <p className="text-[12px] text-slate-gray">אין תגובות להצגה</p>
+            <p className="text-[13px] text-slate-gray">עדיין אין הודעות</p>
           ) : (
             <ul className="space-y-2">
-              {messages.map((message) => {
-                const author = getUser(message.authorId)
-                return (
-                  <li
-                    key={message.id}
-                    className="border-b border-hairline pb-2 last:border-0"
-                  >
-                    <div className="mb-0.5 flex flex-wrap items-center gap-2 text-[12px]">
-                      <span className="font-semibold">
-                        {author?.name ?? 'משתמש'}
-                      </span>
-                      <span className="text-mist-gray">
-                        {formatRelativeHe(message.createdAt)}
-                      </span>
-                      {message.visibility === 'internal' ? (
-                        <Badge tone="warning">
-                          <Lock className="me-1 inline h-3 w-3" aria-hidden />
-                          פנימי
-                        </Badge>
-                      ) : (
-                        <Badge tone="info">
-                          <Users className="me-1 inline h-3 w-3" aria-hidden />
-                          משותף
-                        </Badge>
-                      )}
-                    </div>
-                    <p className="text-[12px] leading-relaxed text-slate-gray">
-                      {message.body}
-                    </p>
-                  </li>
-                )
-              })}
+              {messages.map((message) => (
+                <li key={message.id} className={cn('rounded-lg px-3 py-2', message.visibility === 'internal' ? 'bg-warning-bg' : 'bg-cloud')}>
+                  <div className="mb-0.5 flex flex-wrap items-center gap-2 text-[12px]">
+                    <span className="font-semibold">{message.authorId === currentUser.id ? 'אני' : (getUser(message.authorId)?.name ?? 'משתמש')}</span>
+                    <span className="text-slate-gray">{formatRelativeHe(message.createdAt)}</span>
+                    {message.visibility === 'internal' && (
+                      <Badge tone="gold">
+                        <Lock className="me-1 inline h-3 w-3" aria-hidden />
+                        הערה פנימית
+                      </Badge>
+                    )}
+                  </div>
+                  <p className="text-[13px] leading-relaxed">{message.body}</p>
+                </li>
+              ))}
             </ul>
           )}
         </div>
 
-        {!terminal && (
+        {feedback && (
+          <p className="rounded-lg bg-success-bg px-3 py-2 text-[13px] font-medium text-success" role="status">
+            {feedback}
+          </p>
+        )}
+
+        {!terminal && !closeOpen && (
           <div className="space-y-2">
-            <p className="section-label">תגובה</p>
-            <ChannelSelect
-              value={visibility}
-              onChange={setVisibility}
-              allowInternal={allowInternal}
-              label="ערוץ התגובה"
-            />
-            <p className="text-[12px] text-mist-gray">
-              הערוץ הנבחר: {visibility === 'internal' ? 'פנימית' : 'משותפת'}
-            </p>
+            <ChannelSelect value={visibility} onChange={setVisibility} allowInternal={allowInternal} label="ערוץ התגובה" audience={audience} />
             <Textarea
               value={note}
               onChange={(event) => setNote(event.target.value)}
-              placeholder="הוסיפו עדכון למשימה…"
-              className="min-h-[72px] text-[13px]"
+              placeholder={visibility === 'internal' ? 'הערה לצוות המת״מים…' : 'כתיבת עדכון או שאלה…'}
+              className="min-h-[72px] text-[14px]"
               aria-label="תגובה למשימה"
             />
-            <Button
-              size="sm"
-              disabled={!note.trim() || busy}
-              onClick={() => void postNote()}
-            >
-              פרסום תגובה
+            <Button size="sm" disabled={!note.trim() || busy} onClick={() => void postNote()}>
+              {visibility === 'internal' ? 'שמירת הערה' : 'שליחת תגובה'}
             </Button>
           </div>
         )}
 
-        {isMatam && !terminal && (
-          <div className="flex flex-wrap gap-2">
-            <Button
-              size="sm"
-              variant={task.needsAttention ? 'soft' : 'outline'}
-              aria-pressed={task.needsAttention}
-              disabled={busy}
-              onClick={() => void onToggleAttention()}
-            >
-              {task.needsAttention
-                ? 'הסרת סימון דורש טיפול'
-                : 'סימון דורש טיפול'}
+        {isMatam && !terminal && !closeOpen && (
+          <div className="flex flex-wrap gap-2 border-t border-hairline pt-3">
+            <Button size="sm" variant="outline" aria-pressed={task.needsAttention} disabled={busy} onClick={() => void onToggleAttention()}>
+              {task.needsAttention ? 'הסרת סימון «דורש טיפול»' : 'סימון «דורש טיפול»'}
             </Button>
             {allowClose && (
-              <Button
-                size="sm"
-                variant="success"
-                disabled={busy}
-                onClick={() => setCloseOpen(true)}
-              >
+              <Button size="sm" variant="outline" disabled={busy} onClick={() => setCloseOpen(true)}>
                 סגירת משימה
               </Button>
             )}
           </div>
-        )}
-
-        {currentUser.role === 'molecule' && (
-          <p className="text-[12px] text-slate-gray">
-            ניתן להגיב בערוץ המשותף. שינוי סטטוס וסגירה שמורים למת״ם.
-          </p>
         )}
 
         {closeOpen && allowClose && !terminal && (
@@ -388,6 +270,7 @@ export function TaskDetailPanel({
               onChange={setCloseVisibility}
               allowInternal={allowInternal}
               label="ערוץ תיעוד הסגירה"
+              audience={audience}
             />
             <Textarea
               value={closeDoc}
@@ -430,21 +313,15 @@ export function TaskDetailPanel({
 
         {terminal && (
           <p className="text-[12px] text-slate-gray">
-            המשימה {statusLabel[task.status]}. תגובה, סימון טיפול וסגירה אינם
-            זמינים.
+            המשימה {statusLabel[task.status]}. אי אפשר להוסיף לה תגובות.
           </p>
         )}
 
-        {feedback && (
-          <p className="text-[13px] font-medium text-ink-navy" role="status">
-            {feedback}
-          </p>
-        )}
       </div>
 
       <div className="mt-auto flex gap-2 border-t border-hairline px-4 py-3">
-        <Button size="sm" className="flex-1" asChild>
-          <Link to={`/tasks/${task.id}`}>מעבר לתיק המלא</Link>
+        <Button size="sm" variant="outline" className="flex-1" asChild>
+          <Link to={`/tasks/${task.id}`}>פתיחת המשימה במסך מלא</Link>
         </Button>
         {variant === 'sheet' && (
           <Button size="sm" variant="outline" onClick={onClose}>
@@ -463,18 +340,5 @@ function latestMessages(messages: ChatterMessage[]) {
         new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
     )
     .slice(0, 5)
-}
-
-function statusTone(status: Task['status']) {
-  switch (status) {
-    case 'waiting':
-      return 'warning' as const
-    case 'done':
-    case 'closed':
-      return 'success' as const
-    case 'in_progress':
-      return 'blue' as const
-    default:
-      return 'muted' as const
-  }
+    .reverse()
 }

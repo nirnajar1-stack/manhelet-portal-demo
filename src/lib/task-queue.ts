@@ -9,8 +9,8 @@
  */
 import type { Task, TaskPriority, TaskStatus } from '@/types'
 
-export type TaskView = 'treatment' | 'open' | 'waiting' | 'done' | 'all'
-export type TaskSortKey = 'updated' | 'due' | 'priority' | 'created'
+export type TaskView = 'treatment' | 'mine' | 'active' | 'open' | 'waiting' | 'done' | 'all'
+export type TaskSortKey = 'urgency' | 'updated' | 'due' | 'priority' | 'created'
 export type SortDir = 'asc' | 'desc'
 
 export interface TaskListFilters {
@@ -25,6 +25,7 @@ export interface TaskListFilters {
   dueFrom?: string
   dueTo?: string
   seenReplyIds?: ReadonlySet<string>
+  viewerId?: string
 }
 
 const PRIORITY_RANK: Record<TaskPriority, number> = {
@@ -111,9 +112,13 @@ export function isWaitingOnUser(task: Task, userId: string): boolean {
 export function taskInView(
   task: Task,
   view: TaskView,
-  options?: { today?: string; seenReplyIds?: ReadonlySet<string> },
+  options?: { today?: string; seenReplyIds?: ReadonlySet<string>; viewerId?: string },
 ): boolean {
   switch (view) {
+    case 'mine':
+      return Boolean(options?.viewerId) && isWaitingOnUser(task, options!.viewerId!)
+    case 'active':
+      return !isTerminalTask(task)
     case 'treatment':
       return needsTreatment(task, options)
     case 'open':
@@ -175,6 +180,18 @@ export function taskMatchesFilters(
   return true
 }
 
+/** Display order only: overdue, attention flag, new reply, then priority. */
+export function urgencyScore(task: Task, today = todayIso()): number {
+  if (isTerminalTask(task)) return 0
+  return (
+    (isOverdue(task, today) ? 40 : 0) +
+    (task.needsAttention ? 20 : 0) +
+    (task.hasNewReply ? 10 : 0) +
+    PRIORITY_RANK[task.priority] * 3 +
+    1
+  )
+}
+
 export function compareTasks(
   a: Task,
   b: Task,
@@ -182,6 +199,11 @@ export function compareTasks(
   dir: SortDir,
 ): number {
   const sign = dir === 'asc' ? 1 : -1
+  if (key === 'urgency') {
+    const diff = urgencyScore(a) - urgencyScore(b)
+    if (diff !== 0) return diff * sign
+    return compareTasks(a, b, 'due', 'asc')
+  }
   if (key === 'due') {
     if (!a.dueDate && !b.dueDate) return 0
     if (!a.dueDate) return 1
@@ -214,6 +236,7 @@ export function selectTaskRows(
       taskInView(task, options.view, {
         today: options.today,
         seenReplyIds: seen,
+        viewerId: options.filters.viewerId,
       }),
     )
     .filter((task) => taskMatchesFilters(task, options.filters))

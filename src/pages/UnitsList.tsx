@@ -3,185 +3,92 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Panel } from '@/components/ui/card'
+import { PageHeader } from '@/components/work/WorkUi'
+import { getUser } from '@/data/mock'
 import { visibleTasks, visibleUnits } from '@/lib/access'
-import { isOverdue, isTerminalTask } from '@/lib/task-queue'
+import { isTerminalTask, isWaitingOnUser } from '@/lib/task-queue'
 import { formatRelativeHe } from '@/lib/utils'
+import { overdueCount, timeOf } from '@/lib/work-view'
 import { useApp } from '@/state/AppContext'
 
 export function UnitsList() {
-  const { searchQuery, setSearchQuery, currentUser, tasks } = useApp()
+  const { currentUser, tasks } = useApp()
   const [params] = useSearchParams()
   const intent = params.get('intent')
+  const [query, setQuery] = useState('')
   const [region, setRegion] = useState('all')
-  const [attentionOnly, setAttentionOnly] = useState(false)
+  const [lateOnly, setLateOnly] = useState(false)
+  const isGov = currentUser.role === 'molecule'
 
-  // Assignment-based visibility — not cosmetic sort of the full catalog
-  const accessible = useMemo(
-    () => visibleUnits(currentUser),
-    [currentUser],
+  const rows = useMemo(
+    () =>
+      visibleUnits(currentUser)
+        .map((unit) => {
+          const all = visibleTasks(currentUser, tasks.filter((t) => t.unitId === unit.id))
+          const open = all.filter((t) => !isTerminalTask(t))
+          const last = all.map((t) => t.updatedAt).sort((a, b) => timeOf(b) - timeOf(a))[0]
+          return { unit, open: open.length, late: overdueCount(open), mine: open.filter((t) => isWaitingOnUser(t, currentUser.id)).length, last }
+        })
+        .sort((a, b) => b.mine - a.mine || b.late - a.late || b.open - a.open),
+    [currentUser, tasks],
   )
-
-  const regions = useMemo(
-    () => Array.from(new Set(accessible.map((u) => u.region))),
-    [accessible],
+  const regions = [...new Set(rows.map((r) => r.unit.region))]
+  const q = query.trim()
+  const filtered = rows.filter(
+    ({ unit, late }) =>
+      (region === 'all' || unit.region === region) &&
+      (!lateOnly || late > 0) &&
+      (!q || unit.familyName.includes(q) || unit.region.includes(q) || unit.members.some((m) => m.name.includes(q))),
   )
-
-  const filtered = useMemo(() => {
-    let list = [...accessible]
-    list.sort((a, b) => Number(b.needsAttention) - Number(a.needsAttention))
-    if (region !== 'all') list = list.filter((u) => u.region === region)
-    if (attentionOnly) list = list.filter((u) => u.needsAttention)
-    const q = searchQuery.trim()
-    if (q) {
-      list = list.filter(
-        (u) =>
-          u.familyName.includes(q) ||
-          u.region.includes(q) ||
-          u.members.some((m) => m.name.includes(q)),
-      )
-    }
-    return list
-  }, [accessible, searchQuery, region, attentionOnly])
-
-  const intentHint =
-    intent === 'visit'
-      ? 'בחרו יחידה לתיעוד ביקור'
-      : intent === 'rehab'
-        ? 'בחרו יחידה לעדכון שיקום'
-        : null
 
   return (
     <div className="page-stack">
-      <div>
-        <h1 className="page-title">יחידות טיפול</h1>
-        <p className="page-lede">
-          מוצגות רק יחידות לפי שיוך המשתמש · {accessible.length} זמינות
-        </p>
-        {intentHint && (
-          <p className="mt-2 text-[14px] font-medium text-signal-blue">
-            {intentHint}
-          </p>
-        )}
-      </div>
-
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <Input
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="חיפוש משפחה / בן משפחה…"
-          className="sm:max-w-sm"
-        />
-        <select
-          className="h-10 rounded-md border border-hairline bg-pebble px-3 text-[13px]"
-          value={region}
-          onChange={(e) => setRegion(e.target.value)}
-          aria-label="אזור"
-        >
+      <PageHeader
+        title={isGov ? 'משפחות' : 'יחידות טיפול'}
+        lede={intent === 'visit' ? 'בחירת משפחה לתיעוד ביקור' : intent === 'rehab' ? 'בחירת משפחה לעדכון שיקום' : `${rows.length} משפחות ${isGov ? 'בשיוך שלך' : 'באחריותך'}`}
+      />
+      <div className="flex flex-wrap items-center gap-2">
+        <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="חיפוש משפחה או אדם" aria-label="חיפוש משפחה או אדם" className="bg-paper sm:max-w-xs" />
+        <select className="h-10 rounded-[10px] border border-hairline bg-paper px-2 text-[14px]" value={region} onChange={(e) => setRegion(e.target.value)} aria-label="אזור">
           <option value="all">כל האזורים</option>
-          {regions.map((r) => (
-            <option key={r} value={r}>
-              {r}
-            </option>
-          ))}
+          {regions.map((r) => <option key={r} value={r}>{r}</option>)}
         </select>
-        <label className="inline-flex items-center gap-2 text-[13px]">
-          <input
-            type="checkbox"
-            checked={attentionOnly}
-            onChange={(e) => setAttentionOnly(e.target.checked)}
-            className="accent-signal-blue"
-          />
-          דורשות התייחסות בלבד
+        <label className="inline-flex min-h-10 items-center gap-2 px-1 text-[14px]">
+          <input type="checkbox" checked={lateOnly} onChange={(e) => setLateOnly(e.target.checked)} className="accent-ink-navy" />
+          רק עם משימות באיחור
         </label>
       </div>
 
       <Panel className="!p-0 overflow-hidden">
         <ul className="divide-y divide-hairline">
-          {filtered.map((u) => {
-            const href =
-              intent === 'visit'
-                ? `/visits/new?unitId=${u.id}`
-                : intent === 'rehab'
-                  ? `/units/${u.id}?tab=rehab&action=rehab`
-                  : `/units/${u.id}`
-            const matched = searchQuery.trim()
-              ? u.members.filter((member) =>
-                  member.name.includes(searchQuery.trim()),
-                )
-              : []
+          {filtered.map(({ unit, open, late, mine, last }) => {
+            const href = intent === 'visit' ? `/visits/new?unitId=${unit.id}` : intent === 'rehab' ? `/units/${unit.id}?tab=rehab&action=rehab` : `/units/${unit.id}`
             return (
-              <li key={u.id} className="px-4 py-3 sm:px-5">
-                <Link
-                  to={href}
-                  className="data-row flex flex-col gap-2 transition-colors duration-150 hover:bg-soft-cyan sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-[14px] font-semibold">
-                        משפחת {u.familyName}
-                      </span>
-                      <Badge tone="muted">{u.region}</Badge>
-                      {u.needsAttention && (
-                        <Badge tone="danger">דורשת התייחסות</Badge>
-                      )}
-                    </div>
-                    <p className="mt-1 text-[13px] text-slate-gray">{u.summary}</p>
-                    <p className="mt-1 text-[12px] text-mist-gray">
-                      {u.members.length} בני משפחה · פעילות אחרונה ·{' '}
-                      {formatRelativeHe(u.lastActivityAt)}
-                    </p>
+              <li key={unit.id} className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link to={href} className="text-[16px] font-semibold hover:underline">משפחת {unit.familyName}</Link>
+                    <Badge tone="muted">{unit.region}</Badge>
+                    {mine > 0 && <Badge tone="accent">{mine} הופנו אליי</Badge>}
                   </div>
-                  <div className="flex gap-4 text-[13px] sm:text-end">
-                    <div>
-                      <div className="font-semibold tabular-nums">
-                      {
-                        visibleTasks(
-                          currentUser,
-                          tasks.filter((task) => task.unitId === u.id),
-                        ).filter((task) => !isTerminalTask(task)).length
-                      }
-                    </div>
-                      <div className="text-mist-gray">פתוחות</div>
-                    </div>
-                    <div>
-                      <div
-                        className={`font-semibold tabular-nums ${
-                          visibleTasks(
-                            currentUser,
-                            tasks.filter((task) => task.unitId === u.id),
-                          ).some((task) => isOverdue(task))
-                            ? 'text-danger'
-                            : ''
-                        }`}
-                      >
-                        {
-                          visibleTasks(
-                            currentUser,
-                            tasks.filter((task) => task.unitId === u.id),
-                          ).filter((task) => isOverdue(task)).length
-                        }
-                      </div>
-                      <div className="text-mist-gray">חורגות</div>
-                    </div>
+                  <p className="mt-1 max-w-2xl text-[14px] text-slate-gray">{unit.summary}</p>
+                  <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
+                    {unit.members.map((m) => (
+                      <Link key={m.id} to={`/units/${unit.id}/people/${m.id}`} className="text-signal-blue hover:underline">{m.name}</Link>
+                    ))}
+                    <span className="text-slate-gray">
+                      {isGov ? `מת״ם: ${getUser(unit.matamId)?.name}` : last ? `עדכון אחרון: ${formatRelativeHe(last)}` : ''}
+                    </span>
                   </div>
+                </div>
+                <Link to={`/tasks?view=active&unit=${unit.id}`} className="flex shrink-0 gap-5 rounded-lg px-2 py-1 text-[13px] hover:bg-soft-cyan sm:text-center">
+                  <span><span className="text-[18px] font-semibold tabular-nums sm:block">{open}</span> <span className="text-slate-gray">פתוחות</span></span>
+                  <span><span className={`text-[18px] font-semibold tabular-nums sm:block ${late ? 'text-danger' : 'text-slate-gray'}`}>{late}</span> <span className="text-slate-gray">באיחור</span></span>
                 </Link>
-                {matched.map((member) => (
-                  <Link
-                    key={member.id}
-                    to={`/units/${u.id}/people/${member.id}`}
-                    className="mt-1 inline-flex text-[12px] font-semibold text-signal-blue hover:underline"
-                  >
-                    פתיחת תיק {member.name}
-                  </Link>
-                ))}
               </li>
             )
           })}
-          {filtered.length === 0 && (
-            <li className="px-4 py-10 text-center text-[14px] text-slate-gray">
-              לא נמצאו יחידות בשיוך שלך
-            </li>
-          )}
+          {filtered.length === 0 && <li className="px-4 py-10 text-center text-[14px] text-slate-gray">לא נמצאו משפחות מתאימות</li>}
         </ul>
       </Panel>
     </div>

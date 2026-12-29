@@ -57,10 +57,21 @@ function resolveUser(userId: string): User {
   return u
 }
 
+/** A representative is not told that their own reply, or an internal note, is new. */
+function forViewer(viewer: User, task: Task): Task {
+  const copy = structuredClone(task)
+  if (viewer.role !== 'molecule' || !copy.hasNewReply) return copy
+  const latest = chatterStore.filter((c) => c.taskId === task.id).at(-1)
+  if (!latest || latest.authorId === viewer.id || latest.visibility === 'internal') {
+    copy.hasNewReply = false
+  }
+  return copy
+}
+
 export async function fetchTasks(viewerId?: string): Promise<Task[]> {
   if (!viewerId) return structuredClone(tasksStore)
   const viewer = resolveUser(viewerId)
-  return structuredClone(tasksStore.filter((task) => canViewTask(viewer, task)))
+  return tasksStore.filter((task) => canViewTask(viewer, task)).map((task) => forViewer(viewer, task))
 }
 
 export async function fetchTask(
@@ -70,7 +81,7 @@ export async function fetchTask(
   const task = tasksStore.find((t) => t.id === id)
   if (!task) return undefined
   if (viewerId && !canViewTask(resolveUser(viewerId), task)) return undefined
-  return structuredClone(task)
+  return viewerId ? forViewer(resolveUser(viewerId), task) : structuredClone(task)
 }
 
 export async function fetchUnits(): Promise<TreatmentUnit[]> {
@@ -119,7 +130,7 @@ export async function postChatter(
           ...t,
           hasNewReply: true,
           updatedAt: created.createdAt,
-          lastActivity: 'תגובה חדשה נוספה',
+          lastActivity: message.visibility === 'internal' ? 'נוספה הערה פנימית' : `תגובה של ${author.name}`,
         }
       : t,
   )
@@ -160,7 +171,7 @@ export async function updateTaskStatus(
                 : t.needsAttention,
           hasNewReply: terminal ? false : t.hasNewReply,
           updatedAt: new Date().toISOString(),
-          lastActivity: 'סטטוס עודכן',
+          lastActivity: terminal ? 'המשימה נסגרה' : 'הסטטוס עודכן',
         }
       : t,
   )
@@ -352,7 +363,12 @@ export async function fetchNotifications(viewerId?: string) {
   if (!viewerId) return structuredClone(notifications)
   const viewer = resolveUser(viewerId)
   return structuredClone(
-    notifications.filter((item) => notificationVisible(viewer, item.href)),
+    notifications.filter(
+      (item) =>
+        notificationVisible(viewer, item.href) &&
+        // The seeded reply alert reports Dana's own message.
+        !(item.id === 'n-1' && viewer.id === 'u-dana'),
+    ),
   )
 }
 
@@ -387,7 +403,7 @@ export async function fetchMySharedReplies(viewerId: string) {
         const task = tasksStore.find((item) => item.id === message.taskId)
         return Boolean(task && canViewTask(viewer, task))
       })
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
   )
 }
 
@@ -456,11 +472,13 @@ export async function createVisit(input: {
   ) {
     throw new Error('משתתף אינו שייך ליחידת הטיפול')
   }
+  let visitId = `v-${Date.now()}`
   if (affiliation === 'rehab') {
     if (!input.memberId) throw new Error('ביקור שיקומי מחייב בן משפחה')
     const actor = resolveActorFromPortalUser(resolveUser(input.actorUserId))
     try {
-      createRehabVisit({
+      const rehabVisit = createRehabVisit({
+        visitDate: input.date,
         actor,
         portalMemberId: input.memberId,
         portalUnitId: input.unitId,
@@ -473,6 +491,7 @@ export async function createVisit(input: {
         visitTypeHe: input.visitTypeHe,
         status: 'completed',
       })
+      visitId = rehabVisit.id
     } catch (e) {
       if (e instanceof RehabWorkflowError) throw new Error(e.message)
       throw e
@@ -480,7 +499,7 @@ export async function createVisit(input: {
   }
 
   const created: Visit = {
-    id: `v-${Date.now()}`,
+    id: visitId,
     unitId: input.unitId,
     date: input.date || new Date().toISOString().slice(0, 10),
     summary: input.summary.trim(),

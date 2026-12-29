@@ -13,7 +13,7 @@ export function SearchResults() {
     [currentUser, query, tasks],
   )
   const empty =
-    results.units.length + results.people.length + results.tasks.length === 0
+    results.units.length + results.people.length + results.tasks.length + results.goals.length === 0
 
   return (
     <div className="page-stack">
@@ -21,13 +21,13 @@ export function SearchResults() {
         <h1 className="page-title">תוצאות חיפוש</h1>
         <p className="page-lede">
           {query.trim()
-            ? `חיפוש «${query.trim()}» בהיקף ההרשאה`
+            ? `עבור «${query.trim()}»`
             : 'הקלידו שם, יחידה או מספר משימה'}
         </p>
       </div>
       {empty ? (
         <Panel>
-          <p className="text-[14px] text-slate-gray">אין תוצאות בהיקף ההרשאה.</p>
+          <p className="text-[14px] text-slate-gray">לא נמצאו תוצאות.</p>
         </Panel>
       ) : (
         <>
@@ -44,7 +44,18 @@ export function SearchResults() {
                     {member.relation} · משפחת {unit.familyName}
                   </span>
                 </span>
-                <span className="text-[13px] font-semibold text-signal-blue">פתח תיק אדם</span>
+                <span className="text-[13px] font-semibold text-signal-blue">פתיחה</span>
+              </Link>
+            ))}
+          </ResultGroup>
+          <ResultGroup title="מטרות שיקום">
+            {results.goals.map(({ member, goal }) => (
+              <Link key={goal.id} to={`/rehab/goals/${goal.id}`} className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-soft-cyan">
+                <span>
+                  <span className="block font-semibold text-ink-navy">{goal.nameHe}</span>
+                  <span className="text-[12px] text-slate-gray">{member.name}</span>
+                </span>
+                <span className="text-[13px] font-semibold text-signal-blue">פתיחה</span>
               </Link>
             ))}
           </ResultGroup>
@@ -59,11 +70,11 @@ export function SearchResults() {
                   <span className="block font-semibold text-ink-navy">{task.title}</span>
                   <span className="text-[12px] text-slate-gray">{task.number}</span>
                 </span>
-                <span className="text-[13px] font-semibold text-signal-blue">פתח משימה</span>
+                <span className="text-[13px] font-semibold text-signal-blue">פתיחה</span>
               </Link>
             ))}
           </ResultGroup>
-          <ResultGroup title="יחידות">
+          <ResultGroup title="משפחות">
             {results.units.map((unit) => (
               <Link
                 key={unit.id}
@@ -74,7 +85,7 @@ export function SearchResults() {
                   <span className="block font-semibold text-ink-navy">משפחת {unit.familyName}</span>
                   <span className="text-[12px] text-slate-gray">{unit.region}</span>
                 </span>
-                <span className="text-[13px] font-semibold text-signal-blue">פתח יחידה</span>
+                <span className="text-[13px] font-semibold text-signal-blue">פתיחה</span>
               </Link>
             ))}
           </ResultGroup>

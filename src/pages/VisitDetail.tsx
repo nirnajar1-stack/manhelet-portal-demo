@@ -1,116 +1,109 @@
-import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
+import { CheckCircle2 } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { Panel } from '@/components/ui/card'
-import { fetchUnitExtras } from '@/api/stubs'
+import { Columns, PageHeader, Proposal, ProposalAction, RehabLinks, Section } from '@/components/work/WorkUi'
 import { getUnit } from '@/data/mock'
-import { canViewUnit } from '@/lib/access'
-import { getGoal, getStage } from '@/lib/rehab-workflow/store'
+import { canCreateTask, canViewUnit } from '@/lib/access'
 import { formatDateHe } from '@/lib/utils'
+import { isPlanned, stageLink, subjectLabel, useVisits, visitPeople, visitStatusLabel } from '@/lib/work-view'
 import { useApp } from '@/state/AppContext'
-import type { Visit } from '@/types'
 
 export function VisitDetail() {
   const { unitId, visitId } = useParams()
+  const saved = Boolean((useLocation().state as { saved?: boolean } | null)?.saved)
   const { currentUser } = useApp()
   const unit = unitId ? getUnit(unitId) : undefined
   const allowed = Boolean(unitId && canViewUnit(currentUser, unitId))
-  const [visit, setVisit] = useState<Visit | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [ready, setReady] = useState(false)
+  const { visits, ready, error } = useVisits(allowed && unitId ? [unitId] : [], currentUser.id)
 
-  useEffect(() => {
-    if (!unitId || !allowed) {
-      setReady(true)
-      return
-    }
-    void fetchUnitExtras(unitId, currentUser.id)
-      .then((extras) => {
-        setVisit(extras.visits.find((item) => item.id === visitId) ?? null)
-        setError(null)
-      })
-      .catch((err: Error) => setError(err.message))
-      .finally(() => setReady(true))
-  }, [unitId, visitId, allowed, currentUser.id])
-
-  if (!unit) return <p className="text-slate-gray">יחידה לא נמצאה</p>
-  if (!allowed) {
+  if (!unit || !allowed) {
     return (
       <Panel>
-        <p className="text-[14px] text-slate-gray">אין הרשאה לצפות בביקור זה.</p>
-        <Link to="/units" className="mt-3 inline-flex text-signal-blue hover:underline">חזרה ליחידות</Link>
+        <p className="text-[14px] text-slate-gray">הביקור לא נמצא או שאינו משויך אליך.</p>
+        <Link to="/visits" className="mt-3 inline-flex text-signal-blue hover:underline">חזרה לביקורים</Link>
       </Panel>
     )
   }
   if (!ready) return <p className="text-slate-gray">טוען ביקור…</p>
   if (error) return <p className="text-danger" role="alert">{error}</p>
-  if (!visit) return <p className="text-slate-gray">הביקור לא נמצא בתיק.</p>
+  const visit = visits.find((item) => item.id === visitId)
+  if (!visit) {
+    return (
+      <Panel>
+        <p className="text-[14px] text-slate-gray">הביקור לא נמצא.</p>
+        <Link to="/visits" className="mt-3 inline-flex text-signal-blue hover:underline">חזרה לביקורים</Link>
+      </Panel>
+    )
+  }
 
-  const member = unit.members.find((item) => item.id === visit.memberId)
-  const participants = (visit.participantMemberIds ?? [])
-    .map((id) => unit.members.find((item) => item.id === id))
-    .filter(Boolean)
-  const stage = visit.rehabPrimaryStageId ? getStage(visit.rehabPrimaryStageId) : undefined
-  const goal = stage ? getGoal(stage.personalGoalId) : undefined
+  const people = visitPeople(visit)
+  const planned = isPlanned(visit)
+  const rehab = stageLink(visit.rehabPrimaryStageId)
+  const isMatam = canCreateTask(currentUser)
+  const when = `${formatDateHe(visit.date)}${visit.timeHe ? ` בשעה ${visit.timeHe}` : ''}`
 
   return (
     <div className="page-stack">
-      <div className="text-[12px] text-slate-gray">
-        <Link to={`/units/${unit.id}?tab=visits`} className="hover:text-ink-navy">ביקורי משפחת {unit.familyName}</Link>
-      </div>
-      <h1 className="page-title">פרטי ביקור</h1>
-
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_280px]">
-        <div className="space-y-4">
-          <Panel>
-            <h2 className="text-[16px] font-semibold">סיכום</h2>
-            <p className="mt-3 text-[15px] leading-relaxed">{visit.summary}</p>
-          </Panel>
-          <Panel>
-            <h2 className="text-[16px] font-semibold">פעולות המשך</h2>
-            <p className="mt-1 text-[12px] font-semibold text-warning-text">הצעה, טרם אושר</p>
-            <p className="mt-2 text-[15px] leading-relaxed">{visit.followUpHe ?? 'לא נרשמו פעולות המשך'}</p>
-          </Panel>
-          {goal && stage && (
-            <Panel>
-              <h2 className="text-[16px] font-semibold">שלב השיקום</h2>
-              <Link className="mt-2 inline-flex text-[14px] font-semibold text-signal-blue hover:underline" to={`/rehab/goals/${goal.id}?stage=${stage.id}`}>
-                {goal.nameHe} · {stage.nameHe}
-              </Link>
-            </Panel>
-          )}
-          <Panel>
-            <p className="text-[12px] font-semibold text-warning-text">הצעה, טרם אושר</p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <button type="button" disabled className="inline-flex min-h-10 items-center rounded-[10px] border border-hairline px-4 text-[13px] font-semibold text-slate-gray opacity-60">עריכת סיכום</button>
-              <button type="button" disabled className="inline-flex min-h-10 items-center rounded-[10px] border border-hairline px-4 text-[13px] font-semibold text-slate-gray opacity-60">ביטול ביקור</button>
-            </div>
-          </Panel>
+      <PageHeader
+        crumbs={[{ label: isMatam ? 'יחידות טיפול' : 'משפחות', to: '/units' }, { label: `משפחת ${unit.familyName}`, to: `/units/${unit.id}` }, { label: 'ביקורים', to: `/units/${unit.id}?tab=visits` }, { label: formatDateHe(visit.date) }]}
+        title={`${visit.visitTypeHe ?? 'ביקור'} · ${subjectLabel(unit.id, visit.memberId)}`}
+        badges={<Badge tone={planned ? 'accent' : 'success'} className="text-[12px]">{visitStatusLabel[visit.status ?? 'completed']}</Badge>}
+        lede={[when, visit.modeHe, `ביצוע: ${visit.visitedBy}`].filter(Boolean).join(' · ')}
+      />
+      {saved && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-success-bg px-4 py-3 text-[14px] text-success">
+          <span className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4" aria-hidden />הביקור נשמר בתיק</span>
+          <span className="flex gap-4 font-semibold underline">
+            {rehab ? <Link to={rehab.href}>חזרה לשלב השיקום</Link> : visit.memberId && <Link to={`/units/${unit.id}/people/${visit.memberId}`}>לתיק האישי</Link>}
+            <Link to="/">לרשימת העבודה</Link>
+          </span>
         </div>
-
-        <Panel>
-          <h2 className="text-[16px] font-semibold">פרטי המפגש</h2>
-          <dl className="mt-4 space-y-3 text-[14px]">
-            <div><dt className="text-[12px] text-mist-gray">מועד</dt><dd>{formatDateHe(visit.date)}{visit.timeHe ? ` · ${visit.timeHe}` : ''}</dd></div>
-            <div><dt className="text-[12px] text-mist-gray">סוג</dt><dd>{visit.visitTypeHe ?? 'לא צוין'}</dd></div>
-            <div><dt className="text-[12px] text-mist-gray">אופן קיום</dt><dd>{visit.modeHe ?? 'לא צוין'}</dd></div>
-            <div><dt className="text-[12px] text-mist-gray">שיוך</dt><dd>{visit.activityAffiliation === 'rehab' ? 'פעילות שיקומית' : 'פעילות שוטפת'}</dd></div>
-            <div><dt className="text-[12px] text-mist-gray">סטטוס</dt><dd>{visit.status === 'completed' ? 'התקיים' : visit.status === 'planned' ? 'מתוכנן' : 'לא צוין'}</dd></div>
-            <div><dt className="text-[12px] text-mist-gray">מבצע</dt><dd>{visit.visitedBy}</dd></div>
-            <div>
-              <dt className="text-[12px] text-mist-gray">אדם ראשי</dt>
-              <dd>{member ? <Link className="font-semibold text-signal-blue hover:underline" to={`/units/${unit.id}/people/${member.id}`}>{member.name}</Link> : 'לא שויך'}</dd>
-            </div>
-            <div>
-              <dt className="text-[12px] text-mist-gray">משתתפים</dt>
-              <dd className="mt-1 space-y-1">
-                {participants.length === 0 ? 'לא נרשמו' : participants.map((person) => (
-                  <Link key={person!.id} className="block font-semibold text-signal-blue hover:underline" to={`/units/${unit.id}/people/${person!.id}`}>{person!.name}</Link>
-                ))}
-              </dd>
-            </div>
-          </dl>
-        </Panel>
-      </div>
+      )}
+      <Columns
+        main={
+          <>
+            <Section title={planned ? 'מטרת הביקור' : 'סיכום'} padded>
+              <p className="whitespace-pre-line text-[15px] leading-relaxed">{visit.summary}</p>
+              {isMatam && !planned && (
+                <div className="mt-4 border-t border-hairline pt-3">
+                  <Button asChild variant="outline" size="sm">
+                    <Link to={`/tasks/new?unitId=${unit.id}${visit.memberId ? `&memberId=${visit.memberId}` : ''}${rehab ? `&rehabStageId=${rehab.stage.id}&affiliation=rehab` : ''}`}>פתיחת משימת המשך</Link>
+                  </Button>
+                </div>
+              )}
+            </Section>
+            {rehab && (
+              <Section title="קשר לשיקום" padded>
+                <RehabLinks primary={visit.rehabPrimaryStageId} secondary={visit.rehabSecondaryStageIds} />
+              </Section>
+            )}
+            {isMatam && (
+              <Proposal title={planned ? 'ניהול ביקור מתוכנן' : 'ניהול הביקור'} note={planned ? 'תיעוד ישירות מתוך הביקור המתוכנן, או ביטולו.' : 'תיקון הסיכום או ביטול הביקור אחרי השמירה.'}>
+                {visit.followUpHe && (
+                  <p className="mb-3 rounded-lg bg-paper px-3 py-2 text-[14px]"><span className="font-semibold">פעולות המשך: </span>{visit.followUpHe}</p>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  <ProposalAction>{planned ? 'תיעוד הביקור' : 'עריכת סיכום'}</ProposalAction>
+                  <ProposalAction>ביטול ביקור</ProposalAction>
+                </div>
+              </Proposal>
+            )}
+          </>
+        }
+        side={
+          <Section title="משתתפים">
+            {people.map((person) => (
+              <Link key={person.id} to={`/units/${unit.id}/people/${person.id}`} className="block px-4 py-3 hover:bg-soft-cyan sm:px-5">
+                <span className="block text-[14px] font-semibold text-signal-blue">{person.name}</span>
+                <span className="text-[13px] text-slate-gray">{person.relation}{person.id === visit.memberId && people.length > 1 ? ' · במרכז הביקור' : ''}</span>
+              </Link>
+            ))}
+            <Link to={`/units/${unit.id}`} className="block px-4 py-3 text-[14px] text-signal-blue hover:bg-soft-cyan sm:px-5">לתיק משפחת {unit.familyName}</Link>
+          </Section>
+        }
+      />
     </div>
   )
 }

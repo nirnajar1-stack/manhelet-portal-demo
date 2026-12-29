@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
@@ -7,14 +7,14 @@ import {
   Building2,
   CalendarDays,
   CheckSquare,
-  CircleHelp,
   Database,
   HeartHandshake,
   Home,
   Menu,
   Plus,
   Search,
-  ShieldCheck,
+  Activity,
+  Gift,
   Clapperboard,
   Users,
   X,
@@ -27,7 +27,9 @@ import { fetchNotifications, markNotificationRead } from '@/api/stubs'
 import { searchPortal } from '@/lib/portal-search'
 import { users } from '@/data/mock'
 import { canCreateTask, matamCaseloadTasks, visibleTasks } from '@/lib/access'
-import { countsAsNavAttention } from '@/lib/task-queue'
+import { isWaitingOnUser, needsTreatment } from '@/lib/task-queue'
+import { formatRelativeHe } from '@/lib/utils'
+import { latestMessage, useTaskMessages } from '@/lib/work-view'
 import { cn } from '@/lib/utils'
 import { useApp } from '@/state/AppContext'
 import type { NotificationItem } from '@/types'
@@ -36,12 +38,12 @@ const matamWorkNav = [
   { to: '/', label: 'היום', icon: Home },
   { to: '/tasks', label: 'משימות', icon: CheckSquare, badgeKey: 'tasks' as const },
   { to: '/units', label: 'יחידות טיפול', icon: Users },
-  { to: '/follow-up', label: 'מעקב', icon: Bell },
+  { to: '/follow-up', label: 'מעקב', icon: Activity },
   { to: '/visits', label: 'ביקורים', icon: CalendarDays },
 ]
 
 const matamMoreNav = [
-  { to: '/programs', label: 'תוכניות והטבות', icon: CalendarDays },
+  { to: '/programs', label: 'תוכניות והטבות', icon: Gift },
   { to: '/knowledge', label: 'ידע ונהלים', icon: BookOpen },
   { to: '/org', label: 'בית המנהלת', icon: Building2 },
   { to: '/rehab/bank', label: 'בנק מטרות', icon: HeartHandshake },
@@ -55,9 +57,9 @@ const matamDemoNav = [
 const matamNav = [...matamWorkNav, ...matamMoreNav, ...matamDemoNav]
 
 const moleculeWorkNav = [
-  { to: '/molecule', label: 'מה דורש מענה', icon: Home },
+  { to: '/molecule', label: 'היום', icon: Home },
   { to: '/tasks', label: 'המשימות שלי', icon: CheckSquare, badgeKey: 'tasks' as const },
-  { to: '/units', label: 'יחידות ואנשים', icon: Users },
+  { to: '/units', label: 'משפחות', icon: Users },
   { to: '/visits', label: 'ביקורים', icon: CalendarDays },
 ]
 
@@ -70,12 +72,11 @@ export function AppShell() {
     currentUser,
     setRole,
     switchUser,
-    searchQuery,
-    setSearchQuery,
     toast,
     tasks,
     seenReplyIds,
   } = useApp()
+  const [searchQuery, setSearchQuery] = useState('')
   const [mobileOpen, setMobileOpen] = useState(false)
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false)
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false)
@@ -96,8 +97,8 @@ export function AppShell() {
   const workNav = isMolecule ? moleculeWorkNav : matamWorkNav
   const moreNav = isMolecule ? [] : matamMoreNav
   const demoNav = isMolecule ? [] : matamDemoNav
-  const mobilePrimaryNav = workNav.slice(0, 4)
-  const mobileMoreNav = [...workNav.slice(4), ...moreNav, ...demoNav]
+  const mobilePrimaryNav = workNav
+  const mobileMoreNav = [...moreNav, ...demoNav]
   const morePathActive = mobileMoreNav.some(
     (item) =>
       location.pathname === item.to ||
@@ -108,9 +109,14 @@ export function AppShell() {
       ? matamCaseloadTasks(currentUser, tasks)
       : visibleTasks(currentUser, tasks)
   const seenReplies = new Set(seenReplyIds)
-  const attentionCount = scopedTasks.filter((task) =>
-    countsAsNavAttention(task, seenReplies),
-  ).length
+  const mineGov = useMemo(
+    () => (currentUser.role === 'molecule' ? visibleTasks(currentUser, tasks).filter((t) => isWaitingOnUser(t, currentUser.id)) : []),
+    [currentUser, tasks],
+  )
+  const govMessages = useTaskMessages(mineGov, currentUser.id)
+  const attentionCount = isMolecule
+    ? mineGov.filter((task) => latestMessage(govMessages, task.id)?.authorId !== currentUser.id).length
+    : scopedTasks.filter((task) => needsTreatment(task, { seenReplyIds: seenReplies })).length
 
   useEffect(() => {
     void fetchNotifications(currentUser.id).then(setNotifs)
@@ -122,6 +128,9 @@ export function AppShell() {
     setMobileSearchOpen(false)
     setNotifOpen(false)
     setProfileOpen(false)
+    setSearchOpen(false)
+    setSearchQuery('')
+    window.scrollTo({ top: 0, behavior: 'instant' })
   }, [location.pathname])
 
   useEffect(() => {
@@ -210,7 +219,7 @@ export function AppShell() {
                   }
                   if (e.key === 'Escape') setSearchOpen(false)
                 }}
-                placeholder="חיפוש משימה, אדם או משפחה…"
+                placeholder="חיפוש אדם, משפחה, משימה או מטרת שיקום…"
                 className="h-11 border-hairline bg-pebble pe-10 text-[14px] text-ink-navy placeholder:text-slate-gray sm:h-10 sm:placeholder:tracking-normal"
                 aria-label="חיפוש מרכזי"
               />
@@ -221,10 +230,6 @@ export function AppShell() {
                 />
               )}
             </div>
-            <span className="hidden shrink-0 items-center gap-1.5 rounded-[10px] bg-pebble px-3 py-1.5 text-[11px] font-medium text-slate-gray xl:inline-flex">
-              <ShieldCheck className="h-3.5 w-3.5 text-signal-blue" aria-hidden />
-              ממשלתי מאובטח
-            </span>
           </div>
           <div className="mx-auto min-w-0 flex-1 sm:hidden" aria-hidden />
 
@@ -239,25 +244,17 @@ export function AppShell() {
             >
               <Search className="h-5 w-5" aria-hidden />
             </button>
-            {allowCreate && (
+            {allowCreate && !hidesFloatingAction(location.pathname) && (
               <Button
                 size="sm"
+                variant="outline"
                 className="hidden sm:inline-flex"
                 onClick={() => navigate('/tasks/new')}
               >
                 <Plus className="h-4 w-4" aria-hidden />
-                פעולה חדשה
+                משימה חדשה
               </Button>
             )}
-
-            <button
-              type="button"
-              className="hidden h-11 w-11 items-center justify-center rounded-[10px] text-slate-gray transition-colors duration-200 hover:bg-soft-cyan md:inline-flex sm:h-9 sm:w-9"
-              aria-label="עזרה ומרכז ידע"
-              onClick={() => navigate('/knowledge')}
-            >
-              <CircleHelp className="h-5 w-5" aria-hidden />
-            </button>
 
             <div className="relative">
               <Button
@@ -287,7 +284,7 @@ export function AppShell() {
                 <div
                   role="dialog"
                   aria-label="התראות"
-                  className="absolute end-0 top-12 z-50 w-80 rounded-xl border border-hairline bg-paper p-2 shadow-elevated motion-fade-in"
+                  className="absolute end-0 top-12 z-50 -end-10 w-[min(20rem,90vw)] rounded-xl sm:end-0 border border-hairline bg-paper p-2 shadow-elevated motion-fade-in"
                 >
                   <p className="px-2 py-1.5 text-[12px] font-semibold text-slate-gray">
                     התראות
@@ -315,7 +312,8 @@ export function AppShell() {
                       }}
                     >
                       <div className="text-[14px] font-semibold">{n.title}</div>
-                      <div className="text-[12px] text-slate-gray">{n.body}</div>
+                      <div className="text-[13px] text-slate-gray">{n.body}</div>
+                      <div className="mt-0.5 text-[12px] text-slate-gray">{formatRelativeHe(n.createdAt)}</div>
                     </button>
                   ))}
                 </div>
@@ -415,10 +413,11 @@ export function AppShell() {
                     setMobileSearchOpen(false)
                   }
                 }}
-                placeholder="חיפוש משימה, אדם או משפחה…"
+                placeholder="חיפוש אדם, משפחה, משימה או מטרת שיקום…"
                 className="h-11 border-hairline bg-pebble pe-10 text-[14px] text-ink-navy placeholder:text-slate-gray"
                 aria-label="חיפוש מרכזי"
               />
+              {searchQuery.trim() && <SearchPanel query={searchQuery} onPick={() => setMobileSearchOpen(false)} />}
             </div>
             <button
               type="button"
@@ -434,23 +433,22 @@ export function AppShell() {
 
       <div className="mx-auto flex max-w-[1440px]">
         <aside className="sticky top-16 hidden h-[calc(100vh-4rem)] w-[264px] shrink-0 flex-col bg-ink-navy lg:flex">
-          <div className="border-b border-paper/15 px-3.5 pb-5 pt-5">
+          <div className="border-b border-paper/15 px-3.5 py-3">
             <BrandLogo
               to="/"
-              size="lg"
+              size="md"
               surface="plate"
               className="w-full justify-center"
               imgClassName="max-w-full"
             />
           </div>
-          <nav className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto p-4 pt-5" aria-label="ניווט ראשי">
-            <p className="px-3 pb-1 text-[11px] font-semibold text-paper/60">עבודה</p>
+          <nav className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-3 py-3" aria-label="ניווט ראשי">
             {workNav.map((item) => (
               <SideNavLink key={item.to} item={item} attentionCount={attentionCount} />
             ))}
             {moreNav.length > 0 && (
               <>
-                <p className="mt-3 px-3 pb-1 text-[11px] font-semibold text-paper/60">משני</p>
+                <p className="mt-3 px-3 pb-1 text-[11px] font-semibold text-paper/60">כלים ומידע</p>
                 {moreNav.map((item) => (
                   <SideNavLink key={item.to} item={item} attentionCount={attentionCount} />
                 ))}
@@ -466,13 +464,13 @@ export function AppShell() {
             )}
           </nav>
 
-          <div className="border-t border-paper/20 p-5">
-            <p className="mb-3 px-1 text-[11px] font-semibold tracking-wide text-paper/70">
+          <div className="border-t border-paper/20 p-3">
+            <p className="mb-1.5 px-1 text-[11px] font-semibold tracking-wide text-paper/70">
               החלפת סביבה
             </p>
             <EnvSwitcher onDark />
-            <p className="mt-5 px-1 text-[12px] leading-relaxed text-paper/60">
-              אבטיפוס · נתוני דמה · אין Salesforce
+            <p className="mt-2 px-1 text-[11px] text-paper/60">
+              סביבת הדגמה · נתונים בדויים
             </p>
           </div>
         </aside>
@@ -489,7 +487,7 @@ export function AppShell() {
               role="dialog"
               aria-modal="true"
               aria-label="תפריט ניווט"
-              className="absolute inset-y-0 end-0 flex w-[min(20rem,88vw)] flex-col border-s border-paper/15 bg-ink-navy shadow-elevated motion-fade-in"
+              className="absolute inset-y-0 start-0 flex w-[min(20rem,88vw)] flex-col border-e border-paper/15 bg-ink-navy shadow-elevated motion-fade-in"
             >
               <div className="flex items-center justify-between gap-3 border-b border-paper/20 px-4 py-5">
                 <BrandLogo
@@ -547,7 +545,7 @@ export function AppShell() {
                     onClick={() => navigate('/tasks/new')}
                   >
                     <Plus className="h-4 w-4" aria-hidden />
-                    פעולה חדשה
+                    משימה חדשה
                   </Button>
                 )}
               </nav>
@@ -565,7 +563,7 @@ export function AppShell() {
           </div>
         )}
 
-        <main id="main-content" className="min-w-0 flex-1 px-4 py-6 pb-24 sm:px-6 sm:py-8 sm:pb-8 lg:px-10 lg:py-10">
+        <main id="main-content" className="min-w-0 flex-1 px-4 py-5 pb-20 sm:px-6 sm:py-6 lg:px-8 lg:py-7">
           <Outlet />
         </main>
       </div>
@@ -574,7 +572,7 @@ export function AppShell() {
         <button
           type="button"
           className="fixed bottom-5 start-5 z-30 flex h-14 w-14 items-center justify-center rounded-[12px] bg-gold text-ink-navy shadow-button transition-colors duration-200 hover:bg-gold-hover sm:hidden"
-          aria-label="פעולה חדשה"
+          aria-label="משימה חדשה"
           onClick={() => navigate('/tasks/new')}
         >
           <Plus className="h-6 w-6" aria-hidden />
@@ -614,7 +612,7 @@ function SideNavLink({
       end={item.to === '/' || item.to === '/molecule'}
       className={({ isActive }) =>
         cn(
-          'flex min-h-11 items-center gap-3 rounded-[10px] px-3 py-2.5 text-[14px] font-medium text-paper/90 transition-colors duration-150 hover:bg-paper/10 hover:text-paper',
+          'flex min-h-10 items-center gap-3 rounded-[10px] px-3 py-2 text-[14px] font-medium text-paper/90 transition-colors duration-150 hover:bg-paper/10 hover:text-paper',
           isActive && 'bg-dusk-blue text-ink-navy hover:bg-dusk-blue hover:text-ink-navy',
         )
       }
@@ -707,7 +705,7 @@ function SearchPanel({
   const { currentUser, tasks } = useApp()
   const results = searchPortal(currentUser, query, tasks)
   const empty =
-    results.units.length + results.people.length + results.tasks.length === 0
+    results.units.length + results.people.length + results.tasks.length + results.goals.length === 0
   return (
     <div
       role="listbox"
@@ -715,7 +713,7 @@ function SearchPanel({
       className="absolute inset-x-0 top-12 z-50 max-h-80 overflow-y-auto rounded-xl border border-hairline bg-paper p-2 shadow-elevated"
     >
       {empty ? (
-        <p className="px-2 py-3 text-[13px] text-slate-gray">אין תוצאות בהיקף ההרשאה</p>
+        <p className="px-2 py-3 text-[13px] text-slate-gray">לא נמצאו תוצאות</p>
       ) : (
         <>
           {results.people.map(({ unit, member }) => (
@@ -735,7 +733,12 @@ function SearchPanel({
               onClick={onPick}
               className="block rounded-[10px] px-2.5 py-2 text-[13px] hover:bg-soft-cyan"
             >
-              יחידה · משפחת {unit.familyName}
+              משפחת {unit.familyName}
+            </Link>
+          ))}
+          {results.goals.map(({ member, goal }) => (
+            <Link key={goal.id} to={`/rehab/goals/${goal.id}`} onClick={onPick} className="block rounded-[10px] px-2.5 py-2 text-[13px] hover:bg-soft-cyan">
+              שיקום · {goal.nameHe} · {member.name}
             </Link>
           ))}
           {results.tasks.map((task) => (
@@ -767,7 +770,7 @@ function Toast({ message }: { message: string }) {
       role="status"
       aria-live="polite"
       aria-atomic="true"
-      className="fixed bottom-6 start-1/2 z-50 -translate-x-1/2 rounded-[10px] bg-ink-navy px-4 py-2.5 text-[14px] font-medium text-paper shadow-elevated motion-fade-in"
+      className="fixed inset-x-0 bottom-6 z-[90] mx-auto w-max max-w-[90vw] rounded-[10px] bg-ink-navy px-4 py-2.5 text-[14px] font-medium text-paper shadow-elevated motion-fade-in"
     >
       {message}
     </div>

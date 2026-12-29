@@ -51,7 +51,7 @@ export function EnvSwitcher({
 
   return (
     <div
-      className={cn('space-y-1 rounded-xl p-2', onDark ? 'bg-paper/10' : 'bg-pebble', className)}
+      className={cn('space-y-0.5 rounded-xl p-1.5', onDark ? 'bg-paper/10' : 'bg-pebble', className)}
       role="radiogroup"
       aria-label="החלפת סביבה"
     >
@@ -86,7 +86,7 @@ function EnvOption({
       aria-checked={active}
       onClick={onClick}
       className={cn(
-        'flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-[10px] px-2.5 py-2.5 text-start text-[13px] font-medium transition-colors duration-200',
+        'flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-[10px] px-2.5 py-2.5 lg:min-h-8 lg:py-1 text-start text-[13px] font-medium transition-colors duration-200',
         onDark
           ? active
             ? 'bg-dusk-blue text-ink-navy'

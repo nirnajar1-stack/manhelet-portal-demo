@@ -200,7 +200,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           visibility,
         })
         await refreshTasks()
-        showToast('המשימה נסגרה עם תיעוד. הרשימה והמונים עודכנו.')
+        showToast('המשימה נסגרה')
         return true
       } catch (err) {
         showToast(err instanceof Error ? err.message : 'סגירה נכשלה')
@@ -225,7 +225,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         })
         markRepliesSeen(taskId)
         await refreshTasks()
-        showToast('התגובה נשמרה והרשימה עודכנה')
+        showToast('התגובה נשמרה')
       } catch (err) {
         showToast(err instanceof Error ? err.message : 'שמירת התגובה נכשלה')
       }

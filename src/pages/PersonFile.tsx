@@ -1,544 +1,284 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { Check } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { Panel } from '@/components/ui/card'
-import { fetchChatter, fetchUnitExtras } from '@/api/stubs'
-import { getUnit, getUser, programs, statusLabel } from '@/data/mock'
+import { ActivityFeed, Columns, Empty, GoalRow, MoreLink, PageHeader, PhoneLink, Proposal, Section, Tabs, VisitRow, WorkRow } from '@/components/work/WorkUi'
+import { getUnit, getUser, programs } from '@/data/mock'
 import { canCreateTask, canRecordVisit, canViewUnit, visibleTasks } from '@/lib/access'
-import {
-  canViewObservation,
-  getRehabState,
-  getStagesForGoal,
-  goalProgress,
-  listGoalsForMember,
-  resolveActorFromPortalUser,
-} from '@/lib/rehab-workflow/store'
-import { goalMgmtLabelHe, stageStatusLabelHe } from '@/types/rehab-workflow'
-import { formatDateHe } from '@/lib/utils'
+import { canWriteRehabMember, resolveActorFromPortalUser } from '@/lib/rehab-workflow/store'
+import { isTerminalTask } from '@/lib/task-queue'
+import { cn, formatDateHe } from '@/lib/utils'
+import { buildActivity, byUrgency, goalSummary, goalsFor, latestMessage, splitVisits, useTaskMessages, useVisits } from '@/lib/work-view'
 import { useApp } from '@/state/AppContext'
-import type { ChatterMessage, Visit } from '@/types'
+import { observationKindLabelHe, stageStatusLabelHe } from '@/types/rehab-workflow'
 
-type Tab = 'snapshot' | 'tasks' | 'visits' | 'rehab' | 'benefits' | 'activity'
-
-const tabs: { id: Tab; label: string }[] = [
-  { id: 'snapshot', label: 'תמונת מצב' },
-  { id: 'tasks', label: 'משימות' },
-  { id: 'visits', label: 'ביקורים' },
-  { id: 'rehab', label: 'שיקום' },
-  { id: 'benefits', label: 'זכאויות והטבות' },
-  { id: 'activity', label: 'פעילות' },
-]
+type Tab = 'snapshot' | 'tasks' | 'rehab' | 'visits' | 'benefits'
+const TABS: Tab[] = ['snapshot', 'tasks', 'rehab', 'visits', 'benefits']
+const unitProgramLabel = { interested: 'המשפחה מתעניינת', hesitant: 'המשפחה מתלבטת', declined: 'המשפחה ויתרה' }
 
 export function PersonFile() {
   const { unitId, memberId } = useParams()
   const [params, setParams] = useSearchParams()
-  const tab = (params.get('tab') as Tab) || 'snapshot'
+  const requested = params.get('tab') as Tab
+  const tab: Tab = TABS.includes(requested) ? requested : 'snapshot'
   const { currentUser, tasks, refreshTasks } = useApp()
   const unit = unitId ? getUnit(unitId) : undefined
   const member = unit?.members.find((item) => item.id === memberId)
   const allowed = Boolean(unitId && canViewUnit(currentUser, unitId))
-  const [visits, setVisits] = useState<Visit[]>([])
-  const [messages, setMessages] = useState<ChatterMessage[]>([])
-  const [loadError, setLoadError] = useState<string | null>(null)
-  const [ready, setReady] = useState(false)
 
   useEffect(() => {
     void refreshTasks()
   }, [refreshTasks])
 
-  const personTasks = useMemo(() => {
-    if (!unitId || !memberId) return []
-    return visibleTasks(
-      currentUser,
-      tasks.filter((task) => task.unitId === unitId && task.memberId === memberId),
-    )
-  }, [tasks, unitId, memberId, currentUser])
+  const personTasks = useMemo(
+    () => (unitId && memberId ? visibleTasks(currentUser, tasks.filter((t) => t.unitId === unitId && t.memberId === memberId)) : []),
+    [tasks, unitId, memberId, currentUser],
+  )
+  const messages = useTaskMessages(personTasks, currentUser.id)
+  const loaded = useVisits(allowed && unitId ? [unitId] : [], currentUser.id)
 
-  useEffect(() => {
-    if (!unitId || !allowed || !memberId) return
-    let cancelled = false
-    void (async () => {
-      try {
-        const extras = await fetchUnitExtras(unitId, currentUser.id)
-        const personVisits = extras.visits
-          .filter(
-            (visit) =>
-              visit.memberId === memberId ||
-              visit.participantMemberIds?.includes(memberId),
-          )
-          .sort((a, b) => b.date.localeCompare(a.date))
-        const chatter = (
-          await Promise.all(personTasks.map((task) => fetchChatter(task.id, currentUser.id)))
-        ).flat()
-        if (cancelled) return
-        setVisits(personVisits)
-        setMessages(chatter)
-        setLoadError(null)
-      } catch (err) {
-        if (!cancelled) setLoadError(err instanceof Error ? err.message : 'טעינת התיק נכשלה')
-      } finally {
-        if (!cancelled) setReady(true)
-      }
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [unitId, memberId, allowed, currentUser.id, personTasks])
-
-  const goals = useMemo(() => {
-    if (!memberId || !allowed) return []
-    try {
-      return listGoalsForMember(memberId, resolveActorFromPortalUser(currentUser))
-    } catch {
-      return []
-    }
-  }, [memberId, allowed, currentUser])
-
-  if (!unit || !member) {
-    return <p className="text-slate-gray">האדם לא נמצא בתיק.</p>
-  }
   if (!allowed) {
     return (
       <Panel>
-        <p className="text-[14px] text-slate-gray">
-          אין הרשאה לצפות באדם זה לפי שיוך יחידות הטיפול.
-        </p>
-        <Link to="/units" className="mt-3 inline-flex text-signal-blue hover:underline">
-          חזרה ליחידות
-        </Link>
+        <p className="text-[14px] text-slate-gray">התיק לא נמצא או שאינו משויך אליך.</p>
+        <Link to="/units" className="mt-3 inline-flex text-signal-blue hover:underline">חזרה לרשימה</Link>
       </Panel>
     )
   }
+  if (!unit || !member) return <p className="text-slate-gray">האדם לא נמצא בתיק.</p>
 
-  const matam = getUser(unit.matamId)
-  const openTasks = personTasks.filter((task) => task.status !== 'done' && task.status !== 'closed')
-  const lastVisit = visits.find((visit) => visit.status !== 'planned') ?? visits[0]
-  const actor = resolveActorFromPortalUser(currentUser)
-  const observations = getRehabState()
-    .observations.filter((observation) => {
-      const stage = getRehabState().stages.find((item) => item.id === observation.personalStageId)
-      const goal = stage ? goals.find((item) => item.id === stage.personalGoalId) : undefined
-      return Boolean(goal && canViewObservation(actor, observation))
-    })
-    .sort((a, b) => b.observedAt.localeCompare(a.observedAt))
+  const isMatam = currentUser.role === 'matam'
+  const visits = loaded.visits.filter((v) => v.memberId === member.id || v.participantMemberIds?.includes(member.id))
+  const { planned, past } = splitVisits(visits)
+  const open = byUrgency(personTasks.filter((t) => !isTerminalTask(t)))
+  const done = personTasks.filter(isTerminalTask)
+  const goals = goalsFor(member.id, currentUser).map((g) => goalSummary(g, currentUser))
+  const activeGoals = goals.filter((g) => g.goal.mgmtStatus === 'active')
+  const activity = buildActivity({ tasks: personTasks, messages, visits, goals })
+  const canAddGoal = canWriteRehabMember(resolveActorFromPortalUser(currentUser), member.id)
+  const addGoalHref = `/units/${unit.id}?tab=rehab&memberId=${member.id}`
+  const setTab = (next: Tab) => setParams({ tab: next })
 
   const personalPrograms = programs.flatMap((program) => {
     const participant = program.participants?.find((item) => item.memberId === member.id)
-    if (!participant) return []
-    return [{ program, participant }]
+    return participant ? [{ program, status: participant.status ?? 'טרם נרשמה השתתפות' }] : []
   })
   const unitPrograms = programs.flatMap((program) => {
-    const unitStatus = program.unitStatuses?.find((item) => item.unitId === unit.id)
-    if (!unitStatus) return []
-    return [{ program, unitStatus }]
+    const s = program.unitStatuses?.find((item) => item.unitId === unit.id)
+    return s ? [{ program, status: unitProgramLabel[s.status] }] : []
   })
-  const benefitPrograms = programs.filter((program) => program.kind === 'benefit')
+  const benefit = programs.find((program) => program.kind === 'benefit')
+  const others = unit.members.filter((m) => m.id !== member.id)
 
-  const timeline = [
-    ...personTasks.map((task) => ({
-      id: `task-${task.id}`,
-      at: task.updatedAt,
-      href: `/tasks/${task.id}`,
-      title: `${task.number} · ${task.title}`,
-      detail: statusLabel[task.status],
-    })),
-    ...visits.map((visit) => ({
-      id: `visit-${visit.id}`,
-      at: `${visit.date}T${visit.timeHe ?? '00:00'}:00`,
-      href: `/units/${unit.id}/visits/${visit.id}`,
-      title: `ביקור · ${visit.summary}`,
-      detail: visit.visitTypeHe ?? 'ביקור',
-    })),
-    ...messages.map((message) => ({
-      id: `msg-${message.id}`,
-      at: message.createdAt,
-      href: `/tasks/${message.taskId}`,
-      title: message.body,
-      detail: getUser(message.authorId)?.name ?? 'עדכון',
-    })),
-  ].sort((a, b) => b.at.localeCompare(a.at))
-
-  function setTab(next: Tab) {
-    const nextParams = new URLSearchParams(params)
-    nextParams.set('tab', next)
-    setParams(nextParams)
-  }
+  const taskRow = (task: (typeof open)[number]) => (
+    <WorkRow key={task.id} task={task} hideSubject message={latestMessage(messages, task.id)} />
+  )
 
   return (
     <div className="page-stack">
-      <div className="text-[12px] text-slate-gray">
-        <Link to="/units" className="hover:text-ink-navy">
-          יחידות טיפול
-        </Link>
-        <span className="mx-1">/</span>
-        <Link to={`/units/${unit.id}`} className="hover:text-ink-navy">
-          משפחת {unit.familyName}
-        </Link>
-        <span className="mx-1">/</span>
-        <span>{member.name}</span>
+      <div>
+        <PageHeader
+          crumbs={[{ label: isMatam ? 'יחידות טיפול' : 'משפחות', to: '/units' }, { label: `משפחת ${unit.familyName}`, to: `/units/${unit.id}` }, { label: member.name }]}
+          title={member.name}
+          lede={
+            <div className="flex flex-wrap gap-x-4 gap-y-1">
+              <span>{member.relation} · {unit.region}</span>
+              <PhoneLink phone={member.phone} />
+              <span>מת״ם: {getUser(unit.matamId)?.name}</span>
+            </div>
+          }
+          actions={
+            isMatam ? (
+              <>
+                {canCreateTask(currentUser) && (
+                  <Button asChild><Link to={`/tasks/new?unitId=${unit.id}&memberId=${member.id}`}>משימה חדשה</Link></Button>
+                )}
+                {canRecordVisit(currentUser) && (
+                  <Button asChild variant="outline"><Link to={`/visits/new?unitId=${unit.id}&memberId=${member.id}`}>תיעוד ביקור</Link></Button>
+                )}
+              </>
+            ) : undefined
+          }
+        />
+        <div className="mt-3">
+          <Tabs
+            label="חלקי התיק האישי"
+            value={tab}
+            onChange={setTab}
+            tabs={[
+              { id: 'snapshot', label: 'תמונת מצב' },
+              { id: 'tasks', label: 'משימות', count: open.length },
+              { id: 'rehab', label: 'שיקום', count: activeGoals.length },
+              { id: 'visits', label: 'ביקורים', count: visits.length },
+              { id: 'benefits', label: 'תוכניות והטבות' },
+            ]}
+          />
+        </div>
       </div>
 
-      <Panel>
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-          <div>
-            <h1 className="page-title">{member.name}</h1>
-            <p className="page-lede">
-              {member.relation} · משפחת {unit.familyName} · {unit.region}
-              {member.phone ? ` · ${member.phone}` : ''}
-              {matam ? ` · מת״ם ${matam.name}` : ''}
-            </p>
-          </div>
-        <div className="flex flex-wrap gap-2">
-          {canCreateTask(currentUser) && (
-            <Link
-              to={`/tasks/new?unitId=${unit.id}&memberId=${member.id}`}
-              className="inline-flex min-h-11 items-center rounded-md bg-ink-navy px-3 text-[13px] font-semibold text-paper"
-            >
-              משימה חדשה לאדם
-            </Link>
-          )}
-          {canRecordVisit(currentUser) && (
-            <Link
-              to={`/visits/new?unitId=${unit.id}&memberId=${member.id}`}
-              className="inline-flex min-h-11 items-center rounded-md border border-hairline px-3 text-[13px] font-semibold text-ink-navy"
-            >
-              תיעוד ביקור
-            </Link>
-          )}
-        </div>
-        </div>
-      </Panel>
-
-      <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="חלקי תיק האדם">
-        {tabs.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === item.id}
-            onClick={() => setTab(item.id)}
-            className={`min-h-10 rounded-full px-3 text-[13px] font-semibold ${
-              tab === item.id ? 'bg-ink-navy text-paper' : 'bg-pebble text-ink-navy'
-            }`}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
-
-      {loadError && (
-        <p className="text-[13px] text-danger" role="alert">
-          {loadError}
-        </p>
-      )}
-      {!ready && <p className="text-slate-gray">טוען את תיק האדם…</p>}
+      {loaded.error && <p className="text-[13px] text-danger" role="alert">{loaded.error}</p>}
 
       {tab === 'snapshot' && (
-        <div className="grid gap-4 lg:grid-cols-2">
-          <Panel className="!p-0 overflow-hidden">
-            <div className="border-b border-hairline px-5 py-4">
-              <h2 className="text-[16px] font-semibold">משימות פתוחות</h2>
-            </div>
-            {openTasks.length === 0 ? (
-              <p className="px-5 py-6 text-[13px] text-slate-gray">אין משימה פתוחה</p>
-            ) : (
-              openTasks.slice(0, 4).map((task) => (
-                <div key={task.id} className="border-b border-hairline px-5 py-4">
-                  <Link to={`/tasks/${task.id}`} className="font-semibold text-signal-blue hover:underline">{task.title}</Link>
-                  <p className="mt-1 text-[12px] text-slate-gray">
-                    {statusLabel[task.status]} · אחראי {getUser(task.ownerId)?.name ?? 'לא צוין'}
-                  </p>
-                  <Link to={`/tasks/${task.id}`} className="mt-1 inline-flex text-[13px] font-semibold text-ink-navy hover:underline">
-                    {task.hasNewReply ? 'לקרוא את התגובה' : 'לפתוח את המשימה'}
-                  </Link>
-                </div>
-              ))
-            )}
-          </Panel>
-          <Panel>
-            <h2 className="text-[16px] font-semibold">ביקור אחרון</h2>
-            {lastVisit ? (
-              <Link to={`/units/${unit.id}/visits/${lastVisit.id}`} className="mt-3 block hover:underline">
-                <div className="font-semibold text-signal-blue">{formatDateHe(lastVisit.date)} · {lastVisit.visitTypeHe ?? 'ביקור'}</div>
-                <p className="mt-1 text-[14px] leading-relaxed text-slate-gray">{lastVisit.summary}</p>
-              </Link>
-            ) : (
-              <p className="mt-3 text-[13px] text-slate-gray">אין ביקור בתיק</p>
-            )}
-          </Panel>
-          <Panel>
-            <h2 className="text-[16px] font-semibold">מטרות שיקום</h2>
-            {goals.filter((goal) => goal.mgmtStatus === 'active').length === 0 ? (
-              <p className="mt-3 text-[13px] text-slate-gray">אין מטרת שיקום פעילה</p>
-            ) : (
-              <ul className="mt-3 space-y-3">
-                {goals.filter((goal) => goal.mgmtStatus === 'active').map((goal) => {
-                  const progress = goalProgress(goal.id)
-                  return (
-                    <li key={goal.id}>
-                      <Link to={`/rehab/goals/${goal.id}`} className="font-semibold text-signal-blue hover:underline">{goal.nameHe}</Link>
-                      <div className="mt-1 h-2 rounded-full bg-pebble">
-                        <div className="h-2 rounded-full bg-ink-navy" style={{ width: `${progress.pct}%` }} />
-                      </div>
-                      <p className="mt-1 text-[12px] text-slate-gray">{progress.completed} מתוך {progress.total} שלבים</p>
-                    </li>
-                  )
-                })}
-              </ul>
-            )}
-          </Panel>
-          <Panel>
-            <h2 className="text-[16px] font-semibold">פעילות אחרונה</h2>
-            {timeline.length === 0 ? (
-              <p className="mt-3 text-[13px] text-slate-gray">אין פעילות משויכת</p>
-            ) : (
-              <ul className="mt-3 space-y-3">
-                {timeline.slice(0, 4).map((item) => (
-                  <li key={item.id}>
-                    <Link to={item.href} className="font-semibold text-signal-blue hover:underline">{item.title}</Link>
-                    <div className="text-[12px] text-mist-gray">{formatDateHe(item.at)}</div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Panel>
-        </div>
+        <Columns
+          main={
+            <>
+              <Section title="משימות פתוחות" count={open.length} action={open.length > 4 ? <MoreLink onClick={() => setTab('tasks')}>הכול</MoreLink> : undefined}>
+                {open.length === 0 ? <Empty>אין משימות פתוחות</Empty> : open.slice(0, 4).map((task) => <WorkRow key={task.id} task={task} hideSubject />)}
+              </Section>
+              <Section
+                title="שיקום"
+                action={canAddGoal && activeGoals.length === 0 ? <MoreLink to={addGoalHref}>הוספת מטרה</MoreLink> : undefined}
+              >
+                {activeGoals.length === 0 ? <Empty>אין מטרת שיקום פעילה</Empty> : activeGoals.map((g) => <GoalRow key={g.goal.id} summary={g} />)}
+              </Section>
+              <Section title="רצף הטיפול">
+                <ActivityFeed items={activity} />
+              </Section>
+            </>
+          }
+          side={
+            <>
+              <Section title="ביקורים" action={visits.length > 0 ? <MoreLink onClick={() => setTab('visits')}>הכול</MoreLink> : undefined}>
+                {visits.length === 0 ? <Empty>אין ביקורים מתועדים</Empty> : [...planned.slice(0, 1), ...past.slice(0, 1)].map((v) => <VisitRow key={v.id} visit={v} hidePerson />)}
+              </Section>
+              {others.length > 0 && (
+                <Section title={`בני משפחת ${unit.familyName}`}>
+                  {others.map((m) => (
+                    <Link key={m.id} to={`/units/${unit.id}/people/${m.id}`} className="flex justify-between gap-2 px-4 py-3 text-[14px] hover:bg-soft-cyan sm:px-5">
+                      <span className="font-semibold">{m.name}</span>
+                      <span className="text-[13px] text-slate-gray">{m.relation}</span>
+                    </Link>
+                  ))}
+                </Section>
+              )}
+            </>
+          }
+        />
       )}
 
       {tab === 'tasks' && (
-        <Panel className="!p-0 overflow-hidden">
-          <div className="border-b border-hairline px-4 py-3">
-            <h2 className="text-[16px] font-semibold">משימות של {member.name}</h2>
-          </div>
-          {personTasks.length === 0 ? (
-            <p className="px-4 py-6 text-[13px] text-slate-gray">אין משימות גלויות לאדם זה</p>
-          ) : (
-            <ul className="divide-y divide-hairline">
-              {personTasks.map((task) => (
-                <li key={task.id} className="px-4 py-3">
-                  <Link to={`/tasks/${task.id}`} className="font-semibold text-signal-blue hover:underline">
-                    {task.number} · {task.title}
-                  </Link>
-                  <p className="mt-1 text-[12px] text-slate-gray">
-                    {statusLabel[task.status]} · אחראי {getUser(task.ownerId)?.name ?? 'לא צוין'}
-                    {task.waitingOnIds[0]
-                      ? ` · ממתינים ל${getUser(task.waitingOnIds[0])?.name ?? 'גורם'}`
-                      : ''}
-                  </p>
-                  <Link
-                    to={`/tasks/${task.id}`}
-                    className="mt-1 inline-flex text-[13px] font-semibold text-ink-navy hover:underline"
-                  >
-                    פעולה הבאה: פתיחת המשימה
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Panel>
+        <>
+          <Section title="פתוחות" count={open.length}>
+            {open.length === 0 ? <Empty>אין משימות פתוחות</Empty> : open.map(taskRow)}
+          </Section>
+          {done.length > 0 && <Section title="הושלמו" count={done.length}>{done.map(taskRow)}</Section>}
+        </>
       )}
 
       {tab === 'visits' && (
-        <Panel className="!p-0 overflow-hidden">
-          <div className="border-b border-hairline px-4 py-3">
-            <h2 className="text-[16px] font-semibold">ביקורים שבהם השתתף</h2>
-          </div>
-          {visits.length === 0 ? (
-            <p className="px-4 py-6 text-[13px] text-slate-gray">אין ביקור משויך לאדם זה</p>
-          ) : (
-            <ul className="divide-y divide-hairline">
-              {visits.map((visit) => (
-                <li key={visit.id}>
-                  <Link
-                    to={`/units/${unit.id}/visits/${visit.id}`}
-                    className="block px-4 py-3 hover:bg-soft-cyan"
-                  >
-                    <div className="font-semibold text-signal-blue">
-                      {formatDateHe(visit.date)}
-                      {visit.timeHe ? ` · ${visit.timeHe}` : ''} · {visit.visitTypeHe ?? 'ביקור'}
-                    </div>
-                    <p className="text-[13px] text-slate-gray">{visit.summary}</p>
-                    <p className="text-[12px] text-mist-gray">
-                      משתתפים:{' '}
-                      {(visit.participantMemberIds ?? [])
-                        .map((id) => unit.members.find((item) => item.id === id)?.name)
-                        .filter(Boolean)
-                        .join(', ') || 'לא נרשמו'}
-                    </p>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Panel>
+        <>
+          {planned.length > 0 && <Section title="מתוכננים" count={planned.length}>{planned.map((v) => <VisitRow key={v.id} visit={v} />)}</Section>}
+          <Section title="התקיימו" count={past.length}>
+            {past.length === 0 ? <Empty>אין ביקורים מתועדים</Empty> : past.map((v) => <VisitRow key={v.id} visit={v} />)}
+          </Section>
+        </>
       )}
 
       {tab === 'rehab' && (
-        <div className="space-y-4">
-          {goals.length === 0 ? (
-            <Panel>
-              <p className="text-[13px] text-slate-gray">אין מטרת שיקום לאדם זה</p>
-            </Panel>
-          ) : (
-            goals.map((goal) => {
-              const progress = goalProgress(goal.id)
-              const stages = getStagesForGoal(goal.id)
-              const linked = personTasks.filter(
-                (task) =>
-                  task.rehabPrimaryStageId &&
-                  stages.some((stage) => stage.id === task.rehabPrimaryStageId),
-              )
-              return (
-                <Panel key={goal.id}>
-                  <Link
-                    to={`/rehab/goals/${goal.id}`}
-                    className="text-[16px] font-semibold text-signal-blue hover:underline"
-                  >
-                    {goal.nameHe}
-                  </Link>
-                  <p className="mt-1 text-[13px] text-slate-gray">
-                    אחראי {goal.ownerNameHe} · {goalMgmtLabelHe[goal.mgmtStatus]} · התקדמות {progress.pct}%
-                  </p>
-                  <ul className="mt-3 space-y-1">
-                    {stages.map((stage) => (
-                      <li key={stage.id}>
-                        <Link
-                          to={`/rehab/goals/${goal.id}?stage=${stage.id}`}
-                          className="text-[14px] text-signal-blue hover:underline"
-                        >
-                          {stage.seq}. {stage.nameHe} · {stageStatusLabelHe[stage.status]}
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                  {linked.length > 0 && (
-                    <ul className="mt-3 space-y-1">
-                      {linked.map((task) => (
-                        <li key={task.id}>
-                          <Link to={`/tasks/${task.id}`} className="text-[13px] font-semibold text-signal-blue hover:underline">
-                            משימה מקושרת · {task.title}
+        <>
+          {canAddGoal && (
+            <div><Button asChild variant="outline"><Link to={addGoalHref}>הוספת מטרת שיקום</Link></Button></div>
+          )}
+          {goals.length === 0 && <Panel><p className="text-[14px] text-slate-gray">אין מטרות שיקום בתיק</p></Panel>}
+          {goals.map((g) => {
+            const ids = new Set(g.stages.map((s) => s.id))
+            const linked = personTasks.filter((t) => [t.rehabPrimaryStageId, ...(t.rehabSecondaryStageIds ?? [])].some((id) => id && ids.has(id)))
+            return (
+              <Section
+                key={g.goal.id}
+                title={g.goal.nameHe}
+                hint={`אחראי: ${g.goal.ownerNameHe ?? 'לא צוין'} · הושלמו ${g.progress.completed} מתוך ${g.progress.total} שלבים${g.goal.targetDate ? ` · יעד ${formatDateHe(g.goal.targetDate)}` : ''}`}
+                action={<MoreLink to={g.href}>פתיחה</MoreLink>}
+                padded
+              >
+                <div className="grid gap-6 lg:grid-cols-2">
+                  <ol className="space-y-1">
+                    {g.stages.map((stage) => {
+                      const complete = stage.status === 'completed'
+                      const now = stage.id === g.current?.id
+                      return (
+                        <li key={stage.id}>
+                          <Link to={`/rehab/goals/${g.goal.id}?stage=${stage.id}`} className={cn('flex min-h-10 items-center gap-3 rounded-lg px-2 py-1.5 text-[14px] hover:bg-soft-cyan', now && 'bg-gold-wash font-semibold')}>
+                            <span className={cn('flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[12px]', complete ? 'bg-success text-paper' : now ? 'bg-gold' : 'bg-pebble text-slate-gray')}>
+                              {complete ? <Check className="h-3.5 w-3.5" aria-hidden /> : stage.seq}
+                            </span>
+                            <span className="flex-1">{stage.nameHe}</span>
+                            <span className="text-[12px] font-normal text-slate-gray">{stageStatusLabelHe[stage.status]}</span>
                           </Link>
                         </li>
-                      ))}
-                    </ul>
-                  )}
-                </Panel>
-              )
-            })
-          )}
-          <Panel>
-            <h2 className="mb-2 text-[16px] font-semibold">תצפיות</h2>
-            {observations.length === 0 ? (
-              <p className="text-[13px] text-slate-gray">אין תצפית גלויה לאדם זה</p>
-            ) : (
-              <ul className="space-y-2">
-                {observations.slice(0, 6).map((observation) => (
-                  <li key={observation.id} className="text-[14px]">
-                    {observation.bodyHe}
-                    <div className="text-[12px] text-mist-gray">
-                      {observation.authorNameHe} · {formatDateHe(observation.observedAt)}
+                      )
+                    })}
+                  </ol>
+                  <div className="space-y-4">
+                    <div>
+                      <h3 className="mb-2 text-[14px] font-semibold">עדכונים אחרונים</h3>
+                      {g.observations.length === 0 ? (
+                        <p className="text-[13px] text-slate-gray">אין עדכונים להצגה</p>
+                      ) : (
+                        <ul className="space-y-3">
+                          {[...(g.blocker ? [g.blocker] : []), ...g.observations.filter((o) => o.id !== g.blocker?.id)].slice(0, 3).map((o) => (
+                            <li key={o.id} className="text-[14px] leading-relaxed">
+                              <div className="mb-0.5 flex flex-wrap items-center gap-2 text-[12px] text-slate-gray">
+                                <Badge tone={o.kind === 'blocker' ? 'danger' : 'muted'}>{observationKindLabelHe[o.kind]}</Badge>
+                                {o.authorNameHe} · {formatDateHe(o.observedAt)}
+                              </div>
+                              {o.bodyHe}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
                     </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Panel>
-        </div>
+                    {linked.length > 0 && (
+                      <div>
+                        <h3 className="mb-1 text-[14px] font-semibold">משימות קשורות</h3>
+                        {linked.map((t) => (
+                          <Link key={t.id} to={`/tasks/${t.id}`} className="block py-0.5 text-[14px] text-signal-blue hover:underline">{t.title}</Link>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </Section>
+            )
+          })}
+        </>
       )}
 
       {tab === 'benefits' && (
-        <div className="space-y-4">
-          <Panel>
-            <h2 className="mb-2 text-[16px] font-semibold">השתתפות אישית</h2>
-            <p className="mb-3 text-[12px] text-slate-gray">
-              שיוך לפי מזהה אדם בנתוני הדמו. אין כאן קביעת זכאות חדשה.
-            </p>
-            {personalPrograms.length === 0 ? (
-              <p className="text-[13px] text-slate-gray">אין רשומת השתתפות אישית לאדם זה.</p>
+        <>
+          <Section title="תוכניות">
+            {[...personalPrograms, ...unitPrograms].length === 0 ? (
+              <Empty>אין רישום לתוכניות</Empty>
             ) : (
-              <ul className="space-y-2">
-                {personalPrograms.map(({ program, participant }) => (
-                  <li key={program.id}>
-                    <Link to="/programs" className="font-semibold text-signal-blue hover:underline">
-                      {program.title}
-                    </Link>
-                    <p className="text-[12px] text-slate-gray">
-                      השתתפות: {participant.status ?? participant.action ?? 'רשום'}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Panel>
-          <Panel>
-            <h2 className="mb-2 text-[16px] font-semibold">סטטוס היחידה בתוכנית</h2>
-            {unitPrograms.length === 0 ? (
-              <p className="text-[13px] text-slate-gray">אין סטטוס יחידה בתוכנית.</p>
-            ) : (
-              <ul className="space-y-2">
-                {unitPrograms.map(({ program, unitStatus }) => (
-                  <li key={program.id}>
-                    <Link to="/programs" className="font-semibold text-signal-blue hover:underline">
-                      {program.title}
-                    </Link>
-                    <p className="text-[12px] text-slate-gray">סטטוס יחידה: {unitStatus.status}</p>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Panel>
-          <Panel>
-            <h2 className="mb-2 text-[16px] font-semibold">זכאות והטבה שניתנה</h2>
-            <p className="text-[13px] text-slate-gray">
-              בנתונים הקיימים אין רשומת זכאות אישית ואין הטבה שניתנה לאדם זה.
-            </p>
-          </Panel>
-          <Panel>
-            <p className="text-[12px] font-semibold text-warning-text">הצעה, טרם אושר</p>
-            <h2 className="mt-1 text-[16px] font-semibold">המחשת זכאות והטבה</h2>
-            <p className="mt-2 text-[13px] text-slate-gray">
-              ההמחשה מפרידה בין זכאות, השתתפות והטבה שניתנה. היא אינה נתון מאושר ואינה משנה את התיק.
-            </p>
-            <dl className="mt-4 grid gap-3 sm:grid-cols-3">
-              <div className="rounded-lg bg-cloud px-4 py-3">
-                <dt className="text-[12px] text-slate-gray">זכאות</dt>
-                <dd className="mt-1 font-semibold">בבדיקה ליחידה</dd>
-              </div>
-              <div className="rounded-lg bg-cloud px-4 py-3">
-                <dt className="text-[12px] text-slate-gray">השתתפות</dt>
-                <dd className="mt-1 font-semibold">טרם נרשמה</dd>
-              </div>
-              <div className="rounded-lg bg-cloud px-4 py-3">
-                <dt className="text-[12px] text-slate-gray">הטבה שניתנה</dt>
-                <dd className="mt-1 font-semibold">אין</dd>
-              </div>
-            </dl>
-            {benefitPrograms[0] && (
-              <p className="mt-3 text-[13px] text-slate-gray">דוגמה מהקטלוג: {benefitPrograms[0].title}</p>
-            )}
-          </Panel>
-        </div>
-      )}
-
-      {tab === 'activity' && (
-        <Panel>
-          <h2 className="mb-3 text-[16px] font-semibold">היסטוריית פעילות</h2>
-          {timeline.length === 0 ? (
-            <p className="text-[13px] text-slate-gray">אין פעילות משויכת</p>
-          ) : (
-            <ol className="space-y-3">
-              {timeline.map((item) => (
-                <li key={item.id}>
-                  <Link to={item.href} className="font-semibold text-signal-blue hover:underline">
-                    {item.title}
-                  </Link>
-                  <div className="text-[12px] text-mist-gray">
-                    {item.detail} · {formatDateHe(item.at)}
+              [...personalPrograms, ...unitPrograms].map(({ program, status }) => (
+                <div key={program.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-5">
+                  <div>
+                    {isMatam ? (
+                      <Link to="/programs" className="text-[14px] font-semibold text-signal-blue hover:underline">{program.title}</Link>
+                    ) : (
+                      <span className="text-[14px] font-semibold">{program.title}</span>
+                    )}
+                    <p className="text-[13px] text-slate-gray">{[program.kindLabel, program.dateLabel, program.location].filter(Boolean).join(' · ')}</p>
                   </div>
-                </li>
-              ))}
-            </ol>
+                  <Badge tone="muted" className="text-[12px]">{status}</Badge>
+                </div>
+              ))
+            )}
+          </Section>
+          {isMatam && benefit && (
+            <Proposal title="זכאויות והטבות אישיות" note="דוגמה להמחשה בלבד. הנתונים כאן אינם חלק מהתיק.">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-paper px-4 py-3 text-[14px]">
+                <div>
+                  <div className="font-semibold">{benefit.title}</div>
+                  <div className="text-[13px] text-slate-gray">{benefit.amountLabel} · גורם מטפל: {benefit.support}</div>
+                </div>
+                <Badge tone="warning" className="text-[12px]">זכאות בבדיקה</Badge>
+              </div>
+            </Proposal>
           )}
-        </Panel>
+        </>
       )}
     </div>
   )

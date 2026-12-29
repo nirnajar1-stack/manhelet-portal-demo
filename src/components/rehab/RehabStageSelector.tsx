@@ -144,7 +144,7 @@ export function RehabStageSelector({
         <>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-[12px] text-slate-gray">
-              בחרו מטרה, ואז שלב. מוצגים מופעים אישיים בלבד.
+              בחרו מטרה, ואז שלב.
             </p>
             {onIncludeInactiveChange && (
               <label className="flex items-center gap-2 text-[12px] text-slate-gray">

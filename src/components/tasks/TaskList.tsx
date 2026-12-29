@@ -5,15 +5,11 @@ export function TaskList({
   tasks,
   selectedId,
   empty = 'אין משימות להצגה',
-  compact,
-  showOpenAction,
   onSelect,
 }: {
   tasks: Task[]
   selectedId?: string
   empty?: string
-  compact?: boolean
-  showOpenAction?: boolean
   onSelect?: (task: Task) => void
 }) {
   if (tasks.length === 0) {
@@ -31,8 +27,6 @@ export function TaskList({
           key={t.id}
           task={t}
           selected={t.id === selectedId}
-          compact={compact}
-          showOpenAction={showOpenAction}
           onSelect={onSelect}
         />
       ))}

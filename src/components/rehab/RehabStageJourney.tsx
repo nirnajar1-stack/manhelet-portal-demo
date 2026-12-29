@@ -1,4 +1,4 @@
-import { cn } from '@/lib/utils'
+import { cn, formatDateHe } from '@/lib/utils'
 import { stageOutcomeCaptionsHe } from '@/data/living-demo'
 import {
   stageStatusLabelHe,
@@ -222,9 +222,9 @@ function JourneyNode({
             <div className="mt-0.5 text-[11px] text-mist-gray">
               {stageStatusLabelHe[stage.status]}
               {done && stage.completedAt
-                ? ` · ${stage.completedAt.slice(0, 10)}`
+                ? ` · ${formatDateHe(stage.completedAt)}`
                 : active && stage.startDate
-                  ? ` · מ־${stage.startDate}`
+                  ? ` · מ־${formatDateHe(stage.startDate)}`
                   : ''}
             </div>
             {outcome && (
