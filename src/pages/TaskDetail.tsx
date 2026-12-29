@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Panel } from '@/components/ui/card'
 import { Textarea } from '@/components/ui/input'
-import { Columns, Due, Holder, PageHeader, PhoneLink, Proposal, ProposalAction, Reasons, RehabLinks, Section, StatusBadge, SubjectLinks } from '@/components/work/WorkUi'
+import { Columns, Due, Holder, PageHeader, PhoneLink, Proposal, ProposalAction, Reasons, RehabLinks, Section, StatusBadge, SubjectLinks, Pending } from '@/components/work/WorkUi'
 import { getMember, getUnit, getUser, priorityLabel, statusLabel } from '@/data/mock'
 import {
   CLOSE_DOCUMENTATION_MIN_CHARS,
@@ -277,6 +277,7 @@ export function TaskDetail() {
                 <p className="mt-4 border-t border-hairline pt-3 text-[13px] text-slate-gray">המשימה {statusLabel[task.status]}. אי אפשר להוסיף לה תגובות.</p>
               ) : (
                 <div className="mt-4 space-y-2 border-t border-hairline pt-4">
+                  {!isMatam && <Pending inline>תגובת הנציג היא הודעה בשיחה בלבד. אין הבחנה בין עדכון למענה מקצועי, והסטטוס אינו משתנה.</Pending>}
                   <ChannelSelect value={visibility} onChange={setVisibility} allowInternal={canPostInternalChatter(currentUser)} label="ערוץ התגובה" audience={audience} />
                   <Textarea
                     id="task-reply"
@@ -295,15 +296,18 @@ export function TaskDetail() {
             </Section>
 
             {!isMatam && !terminal && isWaitingOnUser(task, currentUser.id) && (
-              <Proposal title="סיום החלק שלי" note="סימון שהטיפול מצד המשרד הסתיים, כדי שהמת״ם יבדוק ויסגור את המשימה.">
-                <ProposalAction>סיימתי את חלקי</ProposalAction>
+              <Proposal title="מענה מקצועי וסיום החלק שלי" note="אפשרויות להכרעה: מסירת מענה מקצועי נפרד מהשיחה, וסימון שהטיפול מצד המשרד הסתיים כדי שהמת״ם יבדוק ויסגור.">
+                <div className="flex flex-wrap gap-2">
+                  <ProposalAction>מסירת מענה מקצועי</ProposalAction>
+                  <ProposalAction>סיימתי את חלקי</ProposalAction>
+                </div>
               </Proposal>
             )}
           </>
         }
         side={
           <>
-            <Section title={member ? 'האדם' : 'המשפחה'} padded>
+            <Section title={member ? 'האדם' : 'המשפחה'} pending={!isMatam && 'היקף פרטי ההקשר שגלויים לנציג'} padded>
               <div className="text-[15px] font-semibold">{member?.name ?? `משפחת ${unit?.familyName}`}</div>
               <p className="text-[13px] text-slate-gray">{member ? `${member.relation} · ` : ''}{unit?.region}</p>
               {member?.phone && <p className="mt-1 text-[13px]"><PhoneLink phone={member.phone} /></p>}

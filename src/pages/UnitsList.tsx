@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Panel } from '@/components/ui/card'
-import { PageHeader } from '@/components/work/WorkUi'
+import { PageHeader, Pending } from '@/components/work/WorkUi'
 import { getUser } from '@/data/mock'
 import { visibleTasks, visibleUnits } from '@/lib/access'
 import { isTerminalTask, isWaitingOnUser } from '@/lib/task-queue'
@@ -47,6 +47,7 @@ export function UnitsList() {
         title={isGov ? 'משפחות' : 'יחידות טיפול'}
         lede={intent === 'visit' ? 'בחירת משפחה לתיעוד ביקור' : intent === 'rehab' ? 'בחירת משפחה לעדכון שיקום' : `${rows.length} משפחות ${isGov ? 'בשיוך שלך' : 'באחריותך'}`}
       />
+      {isGov && <Pending>היקף המידע לנציג: שיוך למשפחות וגישה לתיקים שלהן.</Pending>}
       <div className="flex flex-wrap items-center gap-2">
         <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="חיפוש משפחה או אדם" aria-label="חיפוש משפחה או אדם" className="bg-paper sm:max-w-xs" />
         <select className="h-10 rounded-[10px] border border-hairline bg-paper px-2 text-[14px]" value={region} onChange={(e) => setRegion(e.target.value)} aria-label="אזור">

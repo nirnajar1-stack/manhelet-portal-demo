@@ -5,7 +5,7 @@ import { RehabStageSelector } from '@/components/rehab/RehabStageSelector'
 import { Button } from '@/components/ui/button'
 import { Panel } from '@/components/ui/card'
 import { Input, Textarea } from '@/components/ui/input'
-import { Columns, Empty, PageHeader, Proposal, Section } from '@/components/work/WorkUi'
+import { Columns, Empty, PageHeader, Proposal, Section, Pending } from '@/components/work/WorkUi'
 import { createVisit } from '@/api/stubs'
 import { canRecordVisit, visibleUnits } from '@/lib/access'
 import { getGoal, getStage } from '@/lib/rehab-workflow/store'
@@ -127,6 +127,7 @@ export function VisitCreate() {
   return (
     <div className="page-stack">
       <PageHeader crumbs={[back, { label: 'תיעוד ביקור' }]} title="תיעוד ביקור" lede="תיעוד של ביקור או שיחה שכבר התקיימו" />
+      <Pending>מבנה טופס הביקור, סוגי הביקור ואופן הקישור לשיקום.</Pending>
       <Columns
         main={
           <Panel className="space-y-5">

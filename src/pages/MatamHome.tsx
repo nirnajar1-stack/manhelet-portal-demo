@@ -2,7 +2,7 @@ import { useEffect, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { CalendarPlus, ClipboardPlus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { ActivityFeed, Columns, Empty, MoreLink, PageHeader, Section, VisitRow, WorkRow } from '@/components/work/WorkUi'
+import { ActivityFeed, Columns, Empty, MoreLink, PageHeader, Section, VisitRow, WorkRow, Pending } from '@/components/work/WorkUi'
 import { matamCaseloadTasks, visibleUnits } from '@/lib/access'
 import { groupMatamHome } from '@/lib/home-queues'
 import { isTerminalTask, todayIso } from '@/lib/task-queue'
@@ -68,6 +68,7 @@ export function MatamHome() {
           </>
         }
       />
+      <Pending>תאריך יעד שעבר מוצג כאיחור, והמשימות מחולקות לפי השדה «ממתין ל». משמעות שני השדות טרם נקבעה.</Pending>
 
       <Columns
         main={

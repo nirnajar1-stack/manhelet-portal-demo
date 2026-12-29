@@ -77,7 +77,7 @@ export const units: TreatmentUnit[] = [
     lastActivityAt: '2026-12-28T14:20:00',
     needsAttention: true,
     matamId: 'u-nir',
-    summary: 'המשפחה ממתינה לאישור דיור זמני. נועה החלה לבנות רשת תמיכה חברתית.',
+    summary: 'המשפחה ממתינה לאישור דיור זמני. נועה מעוניינת לבנות רשת תמיכה חברתית.',
     members: [
       { id: 'm-cohen-1', name: 'אורי כהן', relation: 'בן משפחה', phone: '050-0000001' },
       { id: 'm-cohen-2', name: 'נועה כהן', relation: 'בת זוג', phone: '050-0000002' },
@@ -439,7 +439,7 @@ export let chatterSeed: ChatterMessage[] = [
     id: 'ch-1',
     taskId: 't-1001',
     authorId: 'u-nir',
-    body: 'שוחחתי עם המשפחה. החוזה הנוכחי מסתיים בסוף החודש, ואשמח לאישור לדיור זמני.',
+    body: 'שוחחתי עם המשפחה. השיפוץ בדירה מתחיל בקרוב, ואשמח לאישור לדיור זמני.',
     createdAt: '2026-12-25T10:15:00',
     visibility: 'shared',
   },

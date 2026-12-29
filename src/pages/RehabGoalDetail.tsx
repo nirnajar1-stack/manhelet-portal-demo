@@ -28,6 +28,7 @@ import {
   resolveActorFromPortalUser,
   updateStageStatus,
 } from '@/lib/rehab-workflow/store'
+import { Pending } from '@/components/work/WorkUi'
 import { useApp } from '@/state/AppContext'
 import {
   domainLabelHe,
@@ -253,7 +254,11 @@ export function RehabGoalDetail() {
           {blocker.bodyHe}
         </p>
       )}
-      {!canWrite && <p className="text-[13px] text-slate-gray">צפייה בלבד</p>}
+      {actor.role === 'gov' ? (
+        <Pending>צפייה בלבד. היקף המידע לנציג: המטרה, השלבים והעדכונים שאינם פנימיים.</Pending>
+      ) : (
+        !canWrite && <p className="text-[13px] text-slate-gray">צפייה בלבד</p>
+      )}
 
       <RehabStageJourney
         stages={stages}

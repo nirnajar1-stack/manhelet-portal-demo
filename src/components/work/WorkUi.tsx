@@ -83,6 +83,7 @@ export function Section({
   title,
   count,
   hint,
+  pending,
   action,
   children,
   padded,
@@ -90,6 +91,7 @@ export function Section({
   title: string
   count?: number
   hint?: string
+  pending?: string | false
   action?: ReactNode
   children: ReactNode
   padded?: boolean
@@ -107,6 +109,7 @@ export function Section({
             )}
           </h2>
           {hint && <p className="mt-1 text-[13px] text-slate-gray">{hint}</p>}
+          {pending && <Pending inline>{pending}</Pending>}
         </div>
         {action && <div className="shrink-0">{action}</div>}
       </div>
@@ -399,6 +402,21 @@ export function PhoneLink({ phone }: { phone?: string }) {
       <Phone className="h-3.5 w-3.5" aria-hidden />
       <bdi dir="ltr">{phone}</bdi>
     </a>
+  )
+}
+
+/** Compact marker for a working action or information scope that awaits a business decision. */
+export function Pending({ children, inline }: { children: ReactNode; inline?: boolean }) {
+  return (
+    <p
+      className={cn(
+        'text-[13px] leading-relaxed text-ink-navy',
+        inline ? 'mt-1.5' : 'rounded-lg border border-dashed border-gold bg-warning-bg px-3 py-2',
+      )}
+    >
+      <span className="me-1 inline-flex whitespace-nowrap rounded-md bg-gold px-2 text-[12px] font-semibold">הצעה, טרם אושר</span>{" "}
+      {children}
+    </p>
   )
 }
 

@@ -3,7 +3,7 @@ import { CheckCircle2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Panel } from '@/components/ui/card'
-import { Columns, PageHeader, Proposal, ProposalAction, RehabLinks, Section } from '@/components/work/WorkUi'
+import { Columns, PageHeader, Proposal, ProposalAction, RehabLinks, Section, Pending } from '@/components/work/WorkUi'
 import { getUnit } from '@/data/mock'
 import { canCreateTask, canViewUnit } from '@/lib/access'
 import { formatDateHe } from '@/lib/utils'
@@ -52,6 +52,7 @@ export function VisitDetail() {
         badges={<Badge tone={planned ? 'accent' : 'success'} className="text-[12px]">{visitStatusLabel[visit.status ?? 'completed']}</Badge>}
         lede={[when, visit.modeHe, `ביצוע: ${visit.visitedBy}`].filter(Boolean).join(' · ')}
       />
+      {currentUser.role === 'molecule' && <Pending>היקף המידע לנציג: תוכן הביקור, המשתתפים והקשר לשיקום.</Pending>}
       {saved && (
         <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-success-bg px-4 py-3 text-[14px] text-success">
           <span className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4" aria-hidden />הביקור נשמר בתיק</span>

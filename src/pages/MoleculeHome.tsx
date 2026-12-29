@@ -111,7 +111,7 @@ export function MoleculeHome() {
               )}
             </Section>
 
-            <Section title="השבתי, והמשימה עדיין פתוחה" count={replied.length} hint="התגובה שלך היא האחרונה בשיחה. המת״ם מחליט על המשך הטיפול ועל סגירה.">
+            <Section title="השבתי, והמשימה עדיין פתוחה" count={replied.length} hint="התגובה שלך היא האחרונה בשיחה. המת״ם מחליט על המשך הטיפול ועל סגירה." pending="כל תגובה מעבירה לכאן את המשימה, בלי הבחנה בין עדכון, מענה מקצועי וסיום חלק.">
               {replied.length === 0 ? (
                 <Empty>כאן יופיעו משימות שהשבת עליהן</Empty>
               ) : (
@@ -130,7 +130,7 @@ export function MoleculeHome() {
         }
         side={
           <>
-            <Section title="משפחות בשיוך שלי">
+            <Section title="משפחות בשיוך שלי" pending="שיוך נציג למשפחות וגישה לתיק">
               {units.map((unit) => {
                 const pending = groupGovHome(myTasks.filter((t) => t.unitId === unit.id), currentUser.id).waitingOnMe.filter((t) => !answered(t)).length
                 return (

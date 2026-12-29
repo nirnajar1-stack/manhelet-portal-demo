@@ -4,7 +4,7 @@ import { Check } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Panel } from '@/components/ui/card'
-import { ActivityFeed, Columns, Empty, GoalRow, MoreLink, PageHeader, PhoneLink, Proposal, Section, Tabs, VisitRow, WorkRow } from '@/components/work/WorkUi'
+import { ActivityFeed, Columns, Empty, GoalRow, MoreLink, PageHeader, PhoneLink, Proposal, Section, Tabs, VisitRow, WorkRow, Pending } from '@/components/work/WorkUi'
 import { getUnit, getUser, programs } from '@/data/mock'
 import { canCreateTask, canRecordVisit, canViewUnit, visibleTasks } from '@/lib/access'
 import { canWriteRehabMember, resolveActorFromPortalUser } from '@/lib/rehab-workflow/store'
@@ -118,6 +118,18 @@ export function PersonFile() {
         </div>
       </div>
 
+      {!isMatam && (
+        <Pending>
+          {{
+            snapshot: 'היקף המידע לנציג: פרטי האדם, מספר הטלפון, הביקורים, השיקום ובני המשפחה.',
+            tasks: 'היקף המידע לנציג: רק משימות שבהן הנציג משתתף.',
+            rehab: 'היקף המידע לנציג: מטרות השיקום והשלבים, ללא עדכונים פנימיים.',
+            visits: 'היקף המידע לנציג: כל ביקורי האדם והסיכומים שלהם.',
+            benefits: 'היקף המידע לנציג: השתתפות בתוכניות.',
+          }[tab]}
+        </Pending>
+      )}
+
       {loaded.error && <p className="text-[13px] text-danger" role="alert">{loaded.error}</p>}
 
       {tab === 'snapshot' && (
@@ -129,6 +141,7 @@ export function PersonFile() {
               </Section>
               <Section
                 title="שיקום"
+                pending={!isMatam && 'צפייה של נציג בשיקום'}
                 action={canAddGoal && activeGoals.length === 0 ? <MoreLink to={addGoalHref}>הוספת מטרה</MoreLink> : undefined}
               >
                 {activeGoals.length === 0 ? <Empty>אין מטרת שיקום פעילה</Empty> : activeGoals.map((g) => <GoalRow key={g.goal.id} summary={g} />)}
@@ -140,7 +153,7 @@ export function PersonFile() {
           }
           side={
             <>
-              <Section title="ביקורים" action={visits.length > 0 ? <MoreLink onClick={() => setTab('visits')}>הכול</MoreLink> : undefined}>
+              <Section title="ביקורים" pending={!isMatam && 'צפייה של נציג בביקורים'} action={visits.length > 0 ? <MoreLink onClick={() => setTab('visits')}>הכול</MoreLink> : undefined}>
                 {visits.length === 0 ? <Empty>אין ביקורים מתועדים</Empty> : [...planned.slice(0, 1), ...past.slice(0, 1)].map((v) => <VisitRow key={v.id} visit={v} hidePerson />)}
               </Section>
               {others.length > 0 && (
@@ -248,7 +261,7 @@ export function PersonFile() {
 
       {tab === 'benefits' && (
         <>
-          <Section title="תוכניות">
+          <Section title="תוכניות" pending={isMatam && 'הכללת תוכניות והשתתפות בפורטל'}>
             {[...personalPrograms, ...unitPrograms].length === 0 ? (
               <Empty>אין רישום לתוכניות</Empty>
             ) : (

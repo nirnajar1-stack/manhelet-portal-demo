@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
-import { Empty, PageHeader, Section, VisitRow } from '@/components/work/WorkUi'
+import { Empty, PageHeader, Section, VisitRow, Pending } from '@/components/work/WorkUi'
 import { canRecordVisit, visibleUnits } from '@/lib/access'
 import { splitVisits, useVisits } from '@/lib/work-view'
 import { useApp } from '@/state/AppContext'
@@ -30,6 +30,7 @@ export function CaseloadVisits() {
           </>
         }
       />
+      {currentUser.role === 'molecule' && <Pending>היקף המידע לנציג: כל הביקורים של המשפחות המשויכות.</Pending>}
       {error && <p className="text-danger" role="alert">{error}</p>}
       {!ready && <p className="text-slate-gray">טוען ביקורים…</p>}
       {ready && !error && (

@@ -4,7 +4,7 @@ import { MemberRehabPanel } from '@/components/rehab/MemberRehabPanel'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Panel } from '@/components/ui/card'
-import { ActivityFeed, Columns, Empty, GoalRow, MoreLink, PageHeader, PhoneLink, Section, Tabs, VisitRow, WorkRow } from '@/components/work/WorkUi'
+import { ActivityFeed, Columns, Empty, GoalRow, MoreLink, PageHeader, PhoneLink, Section, Tabs, VisitRow, WorkRow, Pending } from '@/components/work/WorkUi'
 import { fetchUnitExtras } from '@/api/stubs'
 import { getUnit, getUser } from '@/data/mock'
 import { canCreateTask, canRecordVisit, canViewUnit, visibleTasks } from '@/lib/access'
@@ -113,6 +113,18 @@ export function UnitCase() {
         </div>
       </div>
 
+      {!isMatam && (
+        <Pending>
+          {{
+            overview: 'היקף המידע לנציג: פרטי התיק, כל בני המשפחה, מספרי הטלפון, הביקורים והשיקום.',
+            tasks: 'היקף המידע לנציג: רק משימות שבהן הנציג משתתף.',
+            rehab: 'היקף המידע לנציג: מטרות השיקום של כל בני המשפחה, ללא עדכונים פנימיים.',
+            visits: 'היקף המידע לנציג: כל ביקורי המשפחה והסיכומים שלהם.',
+            docs: 'היקף המידע לנציג: כל מסמכי התיק.',
+          }[tab]}
+        </Pending>
+      )}
+
       {tab === 'overview' && (
         <section aria-label="בני המשפחה" className="grid gap-3 sm:grid-cols-2">
           {unit.members.map((m) => {
@@ -148,7 +160,7 @@ export function UnitCase() {
               <Section title={isMatam ? 'משימות פתוחות' : 'המשימות שלי במשפחה'} count={open.length} action={open.length > 5 ? <MoreLink onClick={() => setTab('tasks')}>הכול</MoreLink> : undefined}>
                 {open.length === 0 ? <Empty>אין משימות פתוחות</Empty> : open.slice(0, 5).map((task) => <WorkRow key={task.id} task={task} />)}
               </Section>
-              <Section title="שיקום" action={<MoreLink onClick={() => setTab('rehab')}>לכל המטרות</MoreLink>}>
+              <Section title="שיקום" pending={!isMatam && 'צפייה של נציג בשיקום'} action={<MoreLink onClick={() => setTab('rehab')}>לכל המטרות</MoreLink>}>
                 {activeGoals.length === 0 ? <Empty>אין מטרות שיקום פעילות</Empty> : activeGoals.map((g) => <GoalRow key={g.goal.id} summary={g} showPerson />)}
               </Section>
               <Section title="רצף הטיפול">
@@ -158,7 +170,7 @@ export function UnitCase() {
           }
           side={
             <>
-              <Section title="ביקורים" action={visits.length > 0 ? <MoreLink onClick={() => setTab('visits')}>הכול</MoreLink> : undefined}>
+              <Section title="ביקורים" pending={!isMatam && 'צפייה של נציג בביקורים'} action={visits.length > 0 ? <MoreLink onClick={() => setTab('visits')}>הכול</MoreLink> : undefined}>
                 {visits.length === 0 ? <Empty>אין ביקורים מתועדים</Empty> : [...planned.slice(0, 1), ...past.slice(0, 1)].map((v) => <VisitRow key={v.id} visit={v} />)}
               </Section>
               <Section title="גורמי טיפול" padded>
@@ -205,7 +217,7 @@ export function UnitCase() {
       {tab === 'rehab' && <MemberRehabPanel unitId={unit.id} members={unit.members} initialMemberId={params.get('memberId') ?? undefined} />}
 
       {tab === 'docs' && (
-        <Section title="מסמכים בתיק">
+        <Section title="מסמכים בתיק" pending={isMatam && 'הכללת מסמכים בפורטל'}>
           {docs.length === 0 ? (
             <Empty>אין מסמכים</Empty>
           ) : (

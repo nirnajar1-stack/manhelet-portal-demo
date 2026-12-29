@@ -4,7 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { CheckCircle2, Filter, Save } from 'lucide-react'
 import { TaskDetailPanel } from '@/components/tasks/TaskDetailPanel'
 import { TaskList } from '@/components/tasks/TaskList'
-import { Due, Holder, PageHeader, Reasons, StatusBadge } from '@/components/work/WorkUi'
+import { Due, Holder, PageHeader, Reasons, StatusBadge, Pending } from '@/components/work/WorkUi'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -370,6 +370,7 @@ export function TaskCenter() {
           ) : undefined
         }
       />
+      {isGov && <Pending>היקף המידע לנציג: רק משימות שבהן הנציג משתתף. הנציג יכול להגיב בלבד.</Pending>}
 
       <div className="overflow-hidden rounded-xl border border-hairline bg-paper">
         <div
