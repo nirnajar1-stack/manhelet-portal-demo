@@ -1,22 +1,20 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ActivityAffiliationControl } from '@/components/rehab/ActivityAffiliationControl'
 import { MemberRehabPanel } from '@/components/rehab/MemberRehabPanel'
-import { RehabStageSelector } from '@/components/rehab/RehabStageSelector'
-import { getGoal, getStage } from '@/lib/rehab-workflow/store'
+import { getGoal, getStage, listGoalsForMember, resolveActorFromPortalUser } from '@/lib/rehab-workflow/store'
+import { goalMgmtLabelHe } from '@/types/rehab-workflow'
 import { AssumptionBanner } from '@/components/ui/assumption'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Panel } from '@/components/ui/card'
-import { Textarea } from '@/components/ui/input'
 import { TaskList } from '@/components/tasks/TaskList'
-import { createVisit, fetchUnitExtras } from '@/api/stubs'
-import { getUnit, getUser } from '@/data/mock'
+import { fetchUnitExtras } from '@/api/stubs'
+import { getUnit, getUser, statusLabel } from '@/data/mock'
 import { canCreateTask, canRecordVisit, canViewUnit, visibleTasks } from '@/lib/access'
-import { needsTreatment } from '@/lib/task-queue'
-import { formatRelativeHe, cn } from '@/lib/utils'
+import { isTerminalTask } from '@/lib/task-queue'
+import { formatDateHe, formatRelativeHe, cn } from '@/lib/utils'
 import { useApp } from '@/state/AppContext'
-import type { ActivityAffiliation, DocumentItem, Visit } from '@/types'
+import type { DocumentItem, Visit } from '@/types'
 
 type Tab = 'overview' | 'members' | 'tasks' | 'visits' | 'rehab' | 'docs'
 
@@ -33,33 +31,31 @@ export function UnitCase() {
   const { unitId } = useParams()
   const [params, setParams] = useSearchParams()
   const tab = (params.get('tab') as Tab) || 'overview'
-  const action = params.get('action')
   const unit = unitId ? getUnit(unitId) : undefined
-  const { tasks, refreshTasks, showToast, currentUser } = useApp()
+  const { tasks, refreshTasks, currentUser } = useApp()
   const navigate = useNavigate()
 
   const [visits, setVisits] = useState<Visit[]>([])
   const [docs, setDocs] = useState<DocumentItem[]>([])
-  const [visitNote, setVisitNote] = useState('')
-  const [visitMemberId, setVisitMemberId] = useState(params.get('memberId') ?? '')
-  const [visitAffiliation, setVisitAffiliation] = useState<ActivityAffiliation>(
-    (params.get('affiliation') as ActivityAffiliation) || 'routine',
-  )
-  const [visitPrimaryStageId, setVisitPrimaryStageId] = useState<
-    string | undefined
-  >(params.get('rehabStageId') || undefined)
-  const [visitSecondaryStageIds, setVisitSecondaryStageIds] = useState<
-    string[]
-  >([])
-  const [visitIncludeInactive, setVisitIncludeInactive] = useState(
-    Boolean(params.get('rehabStageId')),
-  )
 
   const allowed = unitId ? canViewUnit(currentUser, unitId) : false
 
   useEffect(() => {
     void refreshTasks()
   }, [refreshTasks])
+
+  useEffect(() => {
+    if (params.get('action') !== 'visit' || !unitId) return
+    const next = new URLSearchParams()
+    next.set('unitId', unitId)
+    const memberId = params.get('memberId')
+    const stageId = params.get('rehabStageId')
+    const affiliation = params.get('affiliation')
+    if (memberId) next.set('memberId', memberId)
+    if (stageId) next.set('rehabStageId', stageId)
+    if (affiliation) next.set('affiliation', affiliation)
+    navigate(`/visits/new?${next.toString()}`, { replace: true })
+  }, [params, unitId, navigate])
 
   useEffect(() => {
     if (!unitId || !allowed) return
@@ -106,6 +102,19 @@ export function UnitCase() {
     )
   }
 
+  const actor = resolveActorFromPortalUser(currentUser)
+  const goals = unit.members.flatMap((member) => {
+    try {
+      return listGoalsForMember(member.id, actor).map((goal) => ({ member, goal }))
+    } catch {
+      return []
+    }
+  })
+  const recentVisits = [...visits].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3)
+  const developments = [...unitTasks]
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    .slice(0, 4)
+
   return (
     <div className="page-stack">
       <div className="text-[12px] text-slate-gray">
@@ -136,21 +145,30 @@ export function UnitCase() {
             שיוך מלווה ליחידה ממתין להכרעה 07.
           </p>
         </div>
-        {canCreateTask(currentUser) && (
-          <Button
-            size="sm"
-            className="min-h-11 w-full sm:min-h-0 sm:w-auto"
-            onClick={() => navigate(`/tasks/new?unitId=${unit.id}`)}
-          >
-            משימה חדשה לתיק
-          </Button>
-        )}
+        <div className="flex flex-wrap gap-2">
+          {canCreateTask(currentUser) && (
+            <Button
+              size="sm"
+              className="min-h-11 w-full sm:min-h-0 sm:w-auto"
+              onClick={() => navigate(`/tasks/new?unitId=${unit.id}`)}
+            >
+              משימה חדשה לתיק
+            </Button>
+          )}
+          {canRecordVisit(currentUser) && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="min-h-11 w-full sm:min-h-0 sm:w-auto"
+              onClick={() => navigate(`/visits/new?unitId=${unit.id}`)}
+            >
+              תיעוד ביקור
+            </Button>
+          )}
+        </div>
       </div>
 
-      <div
-        className="flex gap-0.5 overflow-x-auto border-b border-hairline pb-px sm:gap-1"
-        role="tablist"
-      >
+      <div className="flex flex-wrap gap-0.5 border-b border-hairline pb-px sm:gap-1" role="tablist">
         {tabs.map((t) => (
           <button
             key={t.id}
@@ -159,7 +177,7 @@ export function UnitCase() {
             aria-selected={tab === t.id}
             onClick={() => setTab(t.id)}
             className={cn(
-              'min-h-12 shrink-0 border-b-2 px-3 py-3 text-[14px] font-medium whitespace-nowrap sm:min-h-0 sm:px-3.5',
+              'min-h-12 border-b-2 px-3 py-3 text-[14px] font-medium sm:min-h-0 sm:px-3.5',
               tab === t.id
                 ? 'border-gold text-ink-navy'
                 : 'border-transparent text-slate-gray hover:text-ink-navy',
@@ -171,45 +189,122 @@ export function UnitCase() {
       </div>
 
       {tab === 'overview' && (
-        <Panel className="!p-0 overflow-hidden">
-          <div className="border-b border-hairline px-4 py-3 sm:px-5">
-            <h2 className="text-[17px] font-semibold">לטיפול ביחידה</h2>
-          </div>
-          <TaskList
-            tasks={unitTasks.filter((task) => needsTreatment(task))}
-            empty="אין משימה שדורשת טיפול ביחידה זו"
-          />
-        </Panel>
-      )}
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Panel className="!p-0 overflow-hidden">
+            <div className="border-b border-hairline px-4 py-3">
+              <h2 className="text-[16px] font-semibold">בני המשפחה</h2>
+            </div>
+            <ul className="divide-y divide-hairline">
+              {unit.members.map((member) => (
+                <li key={member.id}>
+                  <Link
+                    to={`/units/${unit.id}/people/${member.id}`}
+                    className="flex min-h-12 items-center justify-between px-4 py-3 hover:bg-soft-cyan"
+                  >
+                    <span className="font-semibold text-ink-navy">{member.name}</span>
+                    <span className="text-[12px] text-slate-gray">{member.relation}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Panel>
 
-      {tab === 'overview' && (
-        <Panel className="!p-0 overflow-hidden">
-          <div className="flex items-center justify-between border-b border-hairline px-4 py-3 sm:px-5">
-            <h2 className="text-[17px] font-semibold">בני המשפחה</h2>
-            {canRecordVisit(currentUser) && (
-              <button
-                type="button"
-                className="text-[13px] font-semibold text-signal-blue hover:underline"
-                onClick={() => setTab('visits')}
-              >
-                תיעוד ביקור
-              </button>
+          <Panel className="!p-0 overflow-hidden">
+            <div className="border-b border-hairline px-4 py-3">
+              <h2 className="text-[16px] font-semibold">משימות וגורמי טיפול</h2>
+            </div>
+            {unitTasks.filter((task) => !isTerminalTask(task)).length === 0 ? (
+              <p className="px-4 py-6 text-[13px] text-slate-gray">אין משימה פתוחה ביחידה</p>
+            ) : (
+              <ul className="divide-y divide-hairline">
+                {unitTasks
+                  .filter((task) => !isTerminalTask(task))
+                  .slice(0, 5)
+                  .map((task) => (
+                    <li key={task.id} className="px-4 py-3">
+                      <Link to={`/tasks/${task.id}`} className="font-semibold text-signal-blue hover:underline">
+                        {task.title}
+                      </Link>
+                      <p className="text-[12px] text-slate-gray">
+                        {statusLabel[task.status]} · אחראי {getUser(task.ownerId)?.name ?? 'לא צוין'}
+                        {task.waitingOnIds[0]
+                          ? ` · ממתינים ל${getUser(task.waitingOnIds[0])?.name ?? 'גורם'}`
+                          : ''}
+                      </p>
+                    </li>
+                  ))}
+              </ul>
             )}
-          </div>
-          <ul className="divide-y divide-hairline">
-            {unit.members.map((member) => (
-              <li key={member.id}>
-                <Link
-                  to={`/units/${unit.id}/people/${member.id}`}
-                  className="flex min-h-12 items-center justify-between px-4 py-3 hover:bg-soft-cyan sm:px-5"
-                >
-                  <span className="font-semibold text-ink-navy">{member.name}</span>
-                  <span className="text-[12px] text-slate-gray">{member.relation}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </Panel>
+          </Panel>
+
+          <Panel className="!p-0 overflow-hidden">
+            <div className="border-b border-hairline px-4 py-3">
+              <h2 className="text-[16px] font-semibold">ביקורים אחרונים</h2>
+            </div>
+            {recentVisits.length === 0 ? (
+              <p className="px-4 py-6 text-[13px] text-slate-gray">אין ביקור בתיק</p>
+            ) : (
+              <ul className="divide-y divide-hairline">
+                {recentVisits.map((visit) => (
+                  <li key={visit.id}>
+                    <Link
+                      to={`/units/${unit.id}/visits/${visit.id}`}
+                      className="block px-4 py-3 hover:bg-soft-cyan"
+                    >
+                      <div className="font-semibold text-signal-blue">
+                        {formatDateHe(visit.date)} · {visit.visitTypeHe ?? 'ביקור'}
+                      </div>
+                      <p className="text-[13px] text-slate-gray">{visit.summary}</p>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+
+          <Panel className="!p-0 overflow-hidden">
+            <div className="border-b border-hairline px-4 py-3">
+              <h2 className="text-[16px] font-semibold">תוכניות ומטרות שיקום</h2>
+            </div>
+            {goals.length === 0 ? (
+              <p className="px-4 py-6 text-[13px] text-slate-gray">אין מטרת שיקום ביחידה</p>
+            ) : (
+              <ul className="divide-y divide-hairline">
+                {goals.slice(0, 5).map(({ member, goal }) => (
+                  <li key={goal.id}>
+                    <Link
+                      to={`/rehab/goals/${goal.id}`}
+                      className="block px-4 py-3 hover:bg-soft-cyan"
+                    >
+                      <div className="font-semibold text-signal-blue">{goal.nameHe}</div>
+                      <p className="text-[12px] text-slate-gray">
+                        {member.name} · {goalMgmtLabelHe[goal.mgmtStatus]}
+                      </p>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+
+          <Panel className="lg:col-span-2 !p-0 overflow-hidden">
+            <div className="border-b border-hairline px-4 py-3">
+              <h2 className="text-[16px] font-semibold">התפתחויות אחרונות</h2>
+            </div>
+            <ul className="divide-y divide-hairline">
+              {developments.map((task) => (
+                <li key={task.id} className="px-4 py-3">
+                  <Link to={`/tasks/${task.id}`} className="font-semibold text-signal-blue hover:underline">
+                    {task.title}
+                  </Link>
+                  <p className="text-[12px] text-slate-gray">
+                    {task.lastActivity} · {formatDateHe(task.updatedAt)}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </Panel>
+        </div>
       )}
 
       {tab === 'members' && (
@@ -236,129 +331,14 @@ export function UnitCase() {
       {tab === 'tasks' && <TaskList tasks={unitTasks} />}
 
       {tab === 'visits' && (
-        <div className="space-y-6">
-          <AssumptionBanner>
-            ביקורים — כולל שיוך שיקום אופציונלי לשלב אישי של בן המשפחה הראשי.
-            אין קישור אוטומטי לכל משתתפי הביקור.
-          </AssumptionBanner>
+        <div className="space-y-4">
           {canRecordVisit(currentUser) ? (
-          <Panel className="space-y-4">
-            <h2 className="text-[17px] font-semibold tracking-tight">
-              תיעוד ביקור{action === 'visit' ? ' · פעולה מהירה' : ''}
-            </h2>
-            <label className="block space-y-1.5">
-              <span className="text-[13px] font-semibold">בן/בת משפחה ראשי</span>
-              <select
-                className="h-10 w-full rounded-[10px] border border-hairline bg-pebble px-3 text-[14px]"
-                value={visitMemberId}
-                onChange={(e) => {
-                  const next = e.target.value
-                  if (
-                    visitMemberId &&
-                    next !== visitMemberId &&
-                    visitAffiliation === 'rehab' &&
-                    (visitPrimaryStageId || visitSecondaryStageIds.length)
-                  ) {
-                    if (
-                      !window.confirm(
-                        'שינוי בן המשפחה מחייב בחירה מחדש של שלבי השיקום.',
-                      )
-                    ) {
-                      return
-                    }
-                  }
-                  setVisitMemberId(next)
-                  setVisitPrimaryStageId(undefined)
-                  setVisitSecondaryStageIds([])
-                }}
-              >
-                <option value="">בחרו…</option>
-                {unit.members.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div className="space-y-1.5">
-              <span className="text-[13px] font-semibold">שיוך הפעילות</span>
-              <ActivityAffiliationControl
-                value={visitAffiliation}
-                onChange={(next) => {
-                  if (
-                    visitAffiliation === 'rehab' &&
-                    next === 'routine' &&
-                    (visitPrimaryStageId || visitSecondaryStageIds.length)
-                  ) {
-                    if (
-                      !window.confirm(
-                        'להסיר את קישורי השיקום מהביקור? שאר הפרטים יישמרו.',
-                      )
-                    ) {
-                      return
-                    }
-                    setVisitPrimaryStageId(undefined)
-                    setVisitSecondaryStageIds([])
-                  }
-                  setVisitAffiliation(next)
-                }}
-                routineLabel="ביקור שוטף"
-                rehabLabel="ביקור שיקומי"
-              />
-            </div>
-            {visitAffiliation === 'rehab' && (
-              <div className="space-y-3 rounded-xl border border-hairline p-4">
-                <h3 className="text-[14px] font-semibold">קישור למטרת שיקום</h3>
-                <p className="text-[12px] text-slate-gray">
-                  הקישור מתייחס לבן המשפחה הראשי שנבחר. משתתפים נוספים אינם
-                  מקושרים אוטומטית.
-                </p>
-                <RehabStageSelector
-                  memberId={visitMemberId}
-                  primaryStageId={visitPrimaryStageId}
-                  secondaryStageIds={visitSecondaryStageIds}
-                  includeInactive={visitIncludeInactive}
-                  onIncludeInactiveChange={setVisitIncludeInactive}
-                  onPrimaryChange={setVisitPrimaryStageId}
-                  onSecondaryChange={setVisitSecondaryStageIds}
-                  emptyHref={`/units/${unit.id}?tab=rehab`}
-                />
-              </div>
-            )}
-            <Textarea
-              value={visitNote}
-              onChange={(e) => setVisitNote(e.target.value)}
-              placeholder="סיכום מבני של הביקור…"
-            />
-            <Button
-              className="mt-2"
-              size="sm"
-              onClick={() => {
-                if (!visitNote.trim()) {
-                  showToast('נדרש סיכום לביקור')
-                  return
-                }
-                void createVisit({
-                  unitId: unit.id,
-                  summary: visitNote.trim(),
-                  visitedBy: currentUser.name,
-                  memberId: visitMemberId || undefined,
-                  activityAffiliation: visitAffiliation,
-                  rehabPrimaryStageId: visitPrimaryStageId,
-                  rehabSecondaryStageIds: visitSecondaryStageIds,
-                  actorUserId: currentUser.id,
-                })
-                  .then((created) => {
-                    setVisits((prev) => [created, ...prev])
-                    setVisitNote('')
-                    showToast('ביקור נשמר')
-                  })
-                  .catch((err: Error) => showToast(err.message))
-              }}
+            <Link
+              to={`/visits/new?unitId=${unit.id}`}
+              className="inline-flex min-h-11 items-center rounded-md bg-ink-navy px-4 text-[14px] font-semibold text-paper"
             >
-              שמירת ביקור
-            </Button>
-          </Panel>
+              תיעוד ביקור חדש
+            </Link>
           ) : (
             <AssumptionBanner>
               תיעוד ביקור זמין למת״ם. נציג צופה בביקורים שכבר נרשמו.
@@ -390,12 +370,8 @@ export function UnitCase() {
                     <p className="mt-1.5 text-[14px]">{v.summary}</p>
                     {primary && primaryGoal && member && (
                       <div className="mt-2.5 rounded-[10px] bg-pebble px-3 py-2.5 text-[12px]">
-                        <div className="font-semibold text-ink-navy">
-                          {member.name}
-                        </div>
-                        <div className="text-signal-blue">
-                          ← {primaryGoal.nameHe}
-                        </div>
+                        <div className="font-semibold text-ink-navy">{member.name}</div>
+                        <div className="text-signal-blue">← {primaryGoal.nameHe}</div>
                         <div className="text-slate-gray">
                           ← {primary.nameHe}
                           {v.rehabSecondaryStageIds?.length

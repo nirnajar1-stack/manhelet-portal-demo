@@ -269,9 +269,17 @@ export function TaskDetail() {
                 </Button>
               </>
             ) : (
-              <AssumptionBanner>
-                כמולקולה ניתן להגיב — ללא שינוי סטטוס או סגירה.
-              </AssumptionBanner>
+              <div className="space-y-2">
+                <AssumptionBanner>
+                  כמולקולה ניתן להגיב — ללא שינוי סטטוס או סגירה.
+                </AssumptionBanner>
+                <div className="rounded-lg border border-dashed border-hairline p-3">
+                  <p className="text-[12px] font-semibold text-warning-text">הצעה, טרם אושר</p>
+                  <p className="mt-1 text-[13px] text-slate-gray">
+                    «סיימתי את חלקי» ממתין להכרעה 13. הפעולה אינה זמינה ואינה משנה את המשימה.
+                  </p>
+                </div>
+              </div>
             )}
             {isMatam && !isTerminal && (
               <AssumptionBanner>
@@ -360,7 +368,7 @@ export function TaskDetail() {
         <div className="space-y-4">
           <Panel>
             <div className="mb-2 flex flex-wrap items-center gap-2">
-              <h2 className="text-[16px] font-semibold">פרטי המשימה ורקע</h2>
+              <h2 className="text-[16px] font-semibold">רצף הטיפול ופרטי המשימה</h2>
               <Badge tone="muted">
                 {task.domain} › {task.subDomain}
               </Badge>

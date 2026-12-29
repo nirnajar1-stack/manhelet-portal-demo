@@ -39,6 +39,19 @@ describe('portal scope', () => {
     ).rejects.toThrow(/הרשאה/)
   })
 
+  it('rejects a visit participant who is not in the care unit', async () => {
+    await expect(
+      createVisit({
+        unitId: 'unit-cohen',
+        summary: 'סיכום ביקור עם משתתף זר',
+        visitedBy: 'ניר נ.',
+        memberId: 'm-cohen-1',
+        participantMemberIds: ['m-miz-1'],
+        actorUserId: 'u-nir',
+      }),
+    ).rejects.toThrow(/משתתף/)
+  })
+
   it('does not let a government representative record a visit', async () => {
     await expect(
       createVisit({

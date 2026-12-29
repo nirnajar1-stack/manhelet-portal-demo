@@ -729,7 +729,7 @@ function StageWorkspace({
               variant="outline"
               onClick={() =>
                 navigate(
-                  `/units/${goal.portalUnitId}?tab=visits&action=visit&memberId=${goal.portalMemberId}&rehabStageId=${stage.id}&affiliation=rehab`,
+                  `/visits/new?unitId=${goal.portalUnitId}&memberId=${goal.portalMemberId}&rehabStageId=${stage.id}&affiliation=rehab`,
                 )
               }
             >

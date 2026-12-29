@@ -19,6 +19,7 @@ import { Programs } from '@/pages/Programs'
 import { TaskCenter } from '@/pages/TaskCenter'
 import { TaskDetail } from '@/pages/TaskDetail'
 import { UnitCase } from '@/pages/UnitCase'
+import { VisitCreate } from '@/pages/VisitCreate'
 import { VisitDetail } from '@/pages/VisitDetail'
 import { UnitsList } from '@/pages/UnitsList'
 import { RehabGoalBank } from '@/pages/RehabGoalBank'
@@ -87,6 +88,7 @@ function Bootstrap() {
         <Route path="search" element={<SearchResults />} />
         <Route path="follow-up" element={<FollowUp />} />
         <Route path="visits" element={<CaseloadVisits />} />
+        <Route path="visits/new" element={<VisitCreate />} />
         <Route path="knowledge" element={<Knowledge />} />
         <Route path="programs" element={<Programs />} />
         <Route path="org" element={<OrgHome />} />

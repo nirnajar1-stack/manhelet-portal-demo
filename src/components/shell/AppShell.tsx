@@ -597,6 +597,7 @@ function hidesFloatingAction(pathname: string) {
     pathname.startsWith('/rehab/goals/') ||
     pathname === '/follow-up' ||
     pathname === '/visits' ||
+    pathname === '/visits/new' ||
     pathname === '/molecule'
   )
 }

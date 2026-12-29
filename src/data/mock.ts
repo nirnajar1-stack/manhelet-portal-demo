@@ -435,6 +435,19 @@ export let chatterSeed: ChatterMessage[] = [
 
 export const visits: Visit[] = [
   {
+    id: 'v-planned-1',
+    unitId: 'unit-cohen',
+    date: '2026-12-30',
+    summary: 'ביקור מתוכנן לעדכון דיור זמני.',
+    visitedBy: 'ניר נ.',
+    memberId: 'm-cohen-1',
+    activityAffiliation: 'routine',
+    visitTypeHe: 'ביקור בית',
+    status: 'planned',
+    timeHe: '09:00',
+    modeHe: 'פיזי',
+  },
+  {
     id: 'v-1',
     unitId: 'unit-cohen',
     date: '2026-10-27',
@@ -463,6 +476,8 @@ export const visits: Visit[] = [
     participantMemberIds: ['m-miz-1', 'm-miz-2'],
     visitTypeHe: 'ביקור בית',
     status: 'completed',
+    timeHe: '10:30',
+    modeHe: 'פיזי',
   },
 ]
 
@@ -648,9 +663,9 @@ export const programs: ProgramItem[] = [
     utilization: 72,
     note: 'שימו לב: נדרשת התאמת נגישות להסעה למשפחת ביטון.',
     unitStatuses: [
-      { familyName: 'כהן', status: 'interested' },
-      { familyName: 'לוי', status: 'hesitant' },
-      { familyName: 'מזרחי', status: 'declined' },
+      { unitId: 'unit-cohen', familyName: 'כהן', status: 'interested' },
+      { unitId: 'unit-levi', familyName: 'לוי', status: 'hesitant' },
+      { unitId: 'unit-mizrahi', familyName: 'מזרחי', status: 'declined' },
     ],
   },
   {
@@ -665,9 +680,9 @@ export const programs: ProgramItem[] = [
     location: 'מתחם קהילתי מרכז',
     support: 'מנחה אמנותי',
     participants: [
-      { name: 'אורי כהן', action: 'שליחת הצעה' },
-      { name: 'יואב לוי', status: 'טרם נוצר קשר', action: 'יצירת קשר' },
-      { name: 'שירה ביטון', status: 'נרשמה' },
+      { memberId: 'm-cohen-1', name: 'אורי כהן', action: 'שליחת הצעה' },
+      { memberId: 'm-levi-1', name: 'יואב לוי', status: 'טרם נוצר קשר', action: 'יצירת קשר' },
+      { memberId: 'm-bit-2', name: 'שירה ביטון', status: 'נרשמה' },
     ],
   },
   {

@@ -54,13 +54,13 @@ erDiagram
 ## Data flows
 
 1. The shell loads tasks through `fetchTasks(currentUser.id)`. The stub returns only tasks `canViewTask` allows. Changing the signed-in user reloads that scoped list.
-2. Task center, home, unit file, and person file filter that list again for the current view.
+2. Task center, home, unit file, and person file filter that list again for the current view. The person file is split into snapshot, tasks, visits, rehab, benefits, and activity. Program participation is matched by member id, and unit program status is matched by unit id.
 3. Opening a task loads chatter through `fetchChatter`, which drops internal messages for a government representative and returns nothing when the viewer cannot open the task.
 4. Reply, close, status change, and attention changes go through the stub. The stub rejects a caller who lacks the role or the task.
 5. Search uses `searchPortal`, which applies the same unit and task rules.
 6. Alerts are filtered by whether the viewer can open the linked task or unit.
 7. Rehab reads go through `resolveActorFromPortalUser`. A government representative can read members of affiliated units and cannot write. Internal observations stay with Matam. A government representative sees observations already marked shared or externally allowed.
-8. Visit records can be opened by a user who may open the unit. Only Matam can save a new visit.
+8. Visit records can be opened by a user who may open the unit. Only Matam can save a new visit, from `/visits/new`. The stub rejects a primary person or participant who is not in that care unit. A rehab visit still requires a personal stage of the primary person.
 
 ## Permissions
 
@@ -92,7 +92,7 @@ No connection exists. A later adapter should keep the same operations and enforc
 | Change status | task id, actor, status | Rejected until decision 12, except the close path |
 | Create task | fields, actor | Task only for Matam |
 | List unit extras | unit id, viewer id | Visits and documents only when the viewer may open the unit |
-| Create visit | unit id, actor, summary | Visit only for Matam on a unit the actor may open |
+| Create visit | unit id, actor, summary, person, participants, time, mode, follow-up text | Visit only for Matam on a unit the actor may open, and only with people from that unit |
 
 Salesforce object names, status values, and sharing rules are not defined here. They stay open until an approved export exists.
 
@@ -116,7 +116,9 @@ flowchart TD
   Goal --> Observation[Observation if Matam may write]
 ```
 
-A government representative can open an involved task and reply on the shared channel. The representative cannot close the task.
+A government representative home lists tasks waiting on that representative, other involved tasks, shared replies the representative already sent, affiliated units and people, and recent activity on tasks the representative may open. The representative can open an involved task and reply on the shared channel. The representative cannot close the task.
+
+Follow-up is a cross-unit list of blockers: unit, person, domain, owner or waiting-on, last activity, reason, status, and the action to open the task. Workload, ministry commitments, continuity gaps, and quiet tasks are shown only as proposals marked `הצעה, טרם אושר`.
 
 ## Limits and open decisions
 

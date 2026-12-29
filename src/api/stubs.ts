@@ -378,6 +378,19 @@ function notificationVisible(viewer: User, href?: string) {
   return viewer.role !== 'family'
 }
 
+export async function fetchMySharedReplies(viewerId: string) {
+  const viewer = resolveUser(viewerId)
+  return structuredClone(
+    chatterStore
+      .filter((message) => message.authorId === viewer.id && message.visibility === 'shared')
+      .filter((message) => {
+        const task = tasksStore.find((item) => item.id === message.taskId)
+        return Boolean(task && canViewTask(viewer, task))
+      })
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+  )
+}
+
 export async function fetchOrgNews() {
   return structuredClone(orgNews)
 }
@@ -411,6 +424,10 @@ export async function createVisit(input: {
   rehabSecondaryStageIds?: string[]
   participantMemberIds?: string[]
   visitTypeHe?: string
+  timeHe?: string
+  modeHe?: string
+  followUpHe?: string
+  date?: string
   actorUserId: string
 }): Promise<Visit> {
   const affiliation = input.activityAffiliation ?? 'routine'
@@ -420,6 +437,18 @@ export async function createVisit(input: {
   }
   if (!input.summary.trim()) {
     throw new Error('נדרש סיכום לביקור')
+  }
+  const unit = getUnit(input.unitId)
+  if (!unit) throw new Error('יחידה לא נמצאה')
+  if (input.memberId && !unit.members.some((member) => member.id === input.memberId)) {
+    throw new Error('האדם הראשי אינו שייך ליחידת הטיפול')
+  }
+  if (
+    input.participantMemberIds?.some(
+      (id) => !unit.members.some((member) => member.id === id),
+    )
+  ) {
+    throw new Error('משתתף אינו שייך ליחידת הטיפול')
   }
   if (affiliation === 'rehab') {
     if (!input.memberId) throw new Error('ביקור שיקומי מחייב בן משפחה')
@@ -447,7 +476,7 @@ export async function createVisit(input: {
   const created: Visit = {
     id: `v-${Date.now()}`,
     unitId: input.unitId,
-    date: new Date().toISOString().slice(0, 10),
+    date: input.date || new Date().toISOString().slice(0, 10),
     summary: input.summary.trim(),
     visitedBy: input.visitedBy,
     memberId: input.memberId,
@@ -457,6 +486,9 @@ export async function createVisit(input: {
     participantMemberIds: input.participantMemberIds,
     visitTypeHe: input.visitTypeHe ?? 'ביקור בית',
     status: 'completed',
+    timeHe: input.timeHe,
+    modeHe: input.modeHe,
+    followUpHe: input.followUpHe?.trim() || undefined,
   }
   visitsStore = [created, ...visitsStore]
   return structuredClone(created)

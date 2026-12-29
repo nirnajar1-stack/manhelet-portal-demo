@@ -79,6 +79,18 @@ export function VisitDetail() {
             <dd>{visit.visitTypeHe ?? 'לא צוין'}</dd>
           </div>
           <div>
+            <dt className="text-[12px] text-mist-gray">שעה</dt>
+            <dd>{visit.timeHe ?? 'לא צוינה'}</dd>
+          </div>
+          <div>
+            <dt className="text-[12px] text-mist-gray">אופן קיום</dt>
+            <dd>{visit.modeHe ?? 'לא צוין'}</dd>
+          </div>
+          <div>
+            <dt className="text-[12px] text-mist-gray">שיוך</dt>
+            <dd>{visit.activityAffiliation === 'rehab' ? 'פעילות שיקומית' : 'פעילות שוטפת'}</dd>
+          </div>
+          <div>
             <dt className="text-[12px] text-mist-gray">סטטוס</dt>
             <dd>{visit.status === 'completed' ? 'התקיים' : visit.status ?? 'לא צוין'}</dd>
           </div>
@@ -121,6 +133,10 @@ export function VisitDetail() {
         )}
         <h2 className="mt-4 text-[15px] font-semibold">סיכום ותיעוד</h2>
         <p className="mt-1 text-[14px] leading-relaxed">{visit.summary}</p>
+        <h2 className="mt-4 text-[15px] font-semibold">פעולות המשך</h2>
+        <p className="mt-1 text-[14px] leading-relaxed">
+          {visit.followUpHe ?? 'לא נרשמו פעולות המשך'}
+        </p>
         {goal && stage && (
           <Link
             className="mt-3 inline-flex text-[14px] font-semibold text-signal-blue hover:underline"
@@ -130,8 +146,14 @@ export function VisitDetail() {
           </Link>
         )}
         <p className="mt-4 text-[13px] text-slate-gray">
-          עריכה וביטול ביקור ממתינים להכרעה 17.
+          עריכה וביטול ביקור ממתינים להכרעה 17. המבנה המוצע מוצג כאן כהמחשה בלבד.
         </p>
+        <div className="mt-3 rounded-lg border border-dashed border-hairline p-3">
+          <p className="text-[12px] font-semibold text-warning-text">הצעה, טרם אושר</p>
+          <p className="mt-1 text-[13px] text-slate-gray">
+            עריכת סיכום וביטול ביקור יופיעו כאן רק אחרי הכרעה 17.
+          </p>
+        </div>
       </Panel>
     </div>
   )

@@ -1,306 +1,217 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import {
-  AlertTriangle,
-  ChevronLeft,
-  ClipboardPlus,
-} from 'lucide-react'
+import { ClipboardPlus } from 'lucide-react'
+import { fetchUnitExtras } from '@/api/stubs'
 import { DecisionRow } from '@/components/tasks/DecisionRow'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Panel } from '@/components/ui/card'
-import { getUnit } from '@/data/mock'
-import {
-  LIVING_GOAL_ID,
-  LIVING_UNIT_ID,
-  livingStoryBlurbHe,
-} from '@/data/living-demo'
-import { canViewUnit, matamCaseloadTasks, visibleUnits } from '@/lib/access'
+import { getMember } from '@/data/mock'
+import { matamCaseloadTasks, visibleUnits } from '@/lib/access'
 import {
   isOpenWork,
-  isOverdue,
-  requiresImmediateAttention,
+  isTerminalTask,
+  needsTreatment,
+  showsNewReply,
 } from '@/lib/task-queue'
-import { cn } from '@/lib/utils'
+import { formatDateHe } from '@/lib/utils'
 import { useApp } from '@/state/AppContext'
-import type { TreatmentUnit } from '@/types'
-
-type HomeTab = 'attention' | 'open' | 'waiting' | 'recent' | 'all'
-
-function WaitingUnits({
-  units,
-  overdueOf,
-}: {
-  units: TreatmentUnit[]
-  overdueOf: (unitId: string) => number
-}) {
-  if (units.length === 0) return null
-  return (
-    <div className="rounded-xl border border-hairline bg-danger-soft/50 p-4 sm:p-5">
-      <div className="mb-2.5 flex items-center gap-2">
-        <AlertTriangle className="h-3.5 w-3.5 text-danger" aria-hidden />
-        <h2 className="text-[13px] font-semibold text-ink-navy">
-          יחידות הממתינות לך
-        </h2>
-      </div>
-      <ul className="space-y-2.5">
-        {units.map((u) => (
-          <li key={u.id} className="min-w-0">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[13px] font-medium">
-                משפחת {u.familyName}
-              </span>
-              <Badge tone="danger">דורשת התייחסות</Badge>
-            </div>
-            <p className="mt-0.5 text-[12px] text-slate-gray">
-              {overdueOf(u.id)} משימות חורגות
-            </p>
-            <Link
-              to={`/units/${u.id}`}
-              className="mt-1 inline-flex min-h-9 items-center text-[12px] font-semibold text-signal-blue hover:underline"
-            >
-              מעבר לתיק ›
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </div>
-  )
-}
+import type { Visit } from '@/types'
 
 export function MatamHome() {
-  const { currentUser, tasks, refreshTasks, searchQuery, seenReplyIds } = useApp()
+  const { currentUser, tasks, refreshTasks, seenReplyIds } = useApp()
   const seen = useMemo(() => new Set(seenReplyIds), [seenReplyIds])
-  const [tab, setTab] = useState<HomeTab>('attention')
   const navigate = useNavigate()
+  const [visits, setVisits] = useState<(Visit & { familyName: string })[]>([])
 
   useEffect(() => {
     void refreshTasks()
   }, [refreshTasks])
+
+  const units = useMemo(() => visibleUnits(currentUser), [currentUser])
+
+  useEffect(() => {
+    let cancelled = false
+    void Promise.all(
+      units.map(async (unit) => {
+        const extras = await fetchUnitExtras(unit.id, currentUser.id)
+        return extras.visits.map((visit) => ({ ...visit, familyName: unit.familyName }))
+      }),
+    ).then((batches) => {
+      if (!cancelled) setVisits(batches.flat())
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [currentUser.id, units])
 
   const myTasks = useMemo(
     () => matamCaseloadTasks(currentUser, tasks),
     [tasks, currentUser],
   )
 
-  const openCount = myTasks.filter(isOpenWork).length
-  const attentionCount = myTasks.filter((t) =>
-    requiresImmediateAttention(t, { seenReplyIds: seen }),
-  ).length
-  const waitingCount = myTasks.filter((t) => t.status === 'waiting').length
-
-  const tabs: { id: HomeTab; label: string; count?: number }[] = [
-    { id: 'attention', label: 'טיפול מיידי', count: attentionCount },
-    { id: 'open', label: 'פתוחות', count: openCount },
-    {
-      id: 'recent',
-      label: 'עודכנו לאחרונה',
-    },
-    { id: 'waiting', label: 'ממתינות', count: waitingCount },
-    { id: 'all', label: 'הכל', count: myTasks.length },
-  ]
-
-  const queue = useMemo(() => {
-    let list = [...myTasks]
-    const q = searchQuery.trim()
-    if (q) {
-      list = list.filter(
-        (t) =>
-          t.title.includes(q) ||
-          t.number.includes(q) ||
-          t.description.includes(q),
-      )
-    }
-    switch (tab) {
-        case 'attention':
-          list = list.filter((t) =>
-            requiresImmediateAttention(t, { seenReplyIds: seen }),
-          )
-          break
-        case 'open':
-          list = list.filter(isOpenWork)
-          break
-        case 'waiting':
-          list = list.filter((t) => t.status === 'waiting')
-          break
-        case 'recent':
-          list = list
-            .slice()
-            .sort(
-              (a, b) =>
-                new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
-            )
-          break
-        default:
-          break
-    }
-    return list
-  }, [myTasks, tab, searchQuery, seen])
-  const filtered = queue.slice(0, 10)
-
-  const myUnits = visibleUnits(currentUser).sort(
-    (a, b) => Number(b.needsAttention) - Number(a.needsAttention),
+  const replyTasks = myTasks.filter((task) => showsNewReply(task, seen))
+  const treatmentTasks = myTasks.filter(
+    (task) => needsTreatment(task, { seenReplyIds: seen }) && !showsNewReply(task, seen),
   )
-  const waitingUnits = myUnits.filter((u) => u.needsAttention).slice(0, 3)
-  const showLivingStrip = canViewUnit(currentUser, LIVING_UNIT_ID)
-  const livingFamilyName = getUnit(LIVING_UNIT_ID)?.familyName ?? ''
-
-  const livingStrip = showLivingStrip ? (
-    <Panel className="min-w-0 border-ink-navy/10 bg-gradient-to-l from-ink-navy/[0.03] via-paper to-gold/12 !px-4 !py-3.5 sm:!px-5 sm:!py-4">
-      <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-5">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="rehab-pulse h-2 w-2 rounded-full bg-gold" aria-hidden />
-            <h2 className="text-[15px] font-semibold text-ink-navy">
-              תיק חי · משפחת {livingFamilyName}
-            </h2>
-          </div>
-          <p className="mt-1 line-clamp-2 max-w-2xl text-[13px] leading-snug text-slate-gray">
-            {livingStoryBlurbHe}
-          </p>
-        </div>
-        <div className="flex min-w-0 flex-wrap gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            className="min-h-10"
-            onClick={() => navigate(`/units/${LIVING_UNIT_ID}?tab=rehab`)}
-          >
-            תיק השיקום
-          </Button>
-          <Button
-            size="sm"
-            className="min-h-10"
-            onClick={() => navigate(`/rehab/goals/${LIVING_GOAL_ID}`)}
-          >
-            מסע השלבים
-          </Button>
-        </div>
-      </div>
-    </Panel>
-  ) : null
-
-  const taskQueue = (
-    <Panel className="min-w-0 !p-0 overflow-hidden">
-      <div className="flex min-w-0 flex-col gap-2 border-b border-hairline px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
-        <h2 className="text-[17px] font-semibold tracking-tight text-ink-navy">
-          המשימות ביחידות שלי
-        </h2>
-        <Link
-          to="/tasks"
-          className="inline-flex min-h-10 items-center gap-1 text-[13px] font-medium text-signal-blue hover:underline sm:min-h-0"
-        >
-          למרכז המשימות
-          <ChevronLeft className="h-3.5 w-3.5" />
-        </Link>
-      </div>
-
-      <div
-          className="flex min-w-0 max-w-full flex-wrap gap-1.5 border-b border-hairline px-3 py-2.5 sm:gap-1 sm:px-4 sm:py-2"
-          role="tablist"
-          aria-label="סינון משימות"
-        >
-          {tabs.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              aria-selected={tab === t.id}
-              onClick={() => setTab(t.id)}
-              className={cn(
-                'filter-chip shrink-0 cursor-pointer',
-                tab === t.id ? 'filter-chip-active' : 'filter-chip-idle',
-              )}
-            >
-              {t.label}
-              {typeof t.count === 'number' ? ` (${t.count})` : null}
-            </button>
-          ))}
-        </div>
-
-      {filtered.length === 0 ? (
-        <p className="px-4 py-8 text-center text-[14px] text-slate-gray">אין משימה בתצוגה זו</p>
-      ) : (
-        filtered.map((task) => (
-          <DecisionRow
-            key={task.id}
-            task={task}
-            userId={currentUser.id}
-            seenReplyIds={seen}
-            actionLabel="פתח לטיפול"
-          />
-        ))
-      )}
-      {queue.length > filtered.length && (
-        <p className="px-4 py-3 text-[12px] text-slate-gray sm:px-5">
-          מוצגות {filtered.length} מתוך {queue.length}. שאר הפריטים במרכז
-          המשימות.
-        </p>
-      )}
-    </Panel>
+  const waitingTasks = myTasks.filter(
+    (task) =>
+      !isTerminalTask(task) &&
+      task.waitingOnIds.length > 0 &&
+      !task.waitingOnIds.includes(currentUser.id) &&
+      !replyTasks.some((item) => item.id === task.id) &&
+      !treatmentTasks.some((item) => item.id === task.id),
   )
+  const replies = replyTasks.slice(0, 5)
+  const treatment = treatmentTasks.slice(0, 5)
+  const waiting = waitingTasks.slice(0, 5)
+  const upcoming = visits
+    .filter((visit) => visit.status === 'planned')
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .slice(0, 4)
 
   return (
-    <div className="page-stack min-w-0 motion-fade-in">
-      <div className="flex min-w-0 flex-col gap-4 sm:gap-5 lg:flex-row lg:items-end lg:justify-between">
+    <div className="page-stack min-w-0">
+      <div className="flex min-w-0 flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div className="min-w-0 max-w-2xl">
           <h1 className="page-title">היום</h1>
           <p className="page-lede">
-            {attentionCount} לטיפול · {openCount} פתוחות · {currentUser.name.split(' ')[0]}
+            {replyTasks.length} מענים חדשים · {treatmentTasks.length} לטיפול · {waitingTasks.length} ממתינות לגורם אחר
           </p>
         </div>
-        <Button
-          size="sm"
-          className="min-h-11 w-full sm:w-auto"
-          onClick={() => navigate('/tasks/new')}
-        >
-          <ClipboardPlus className="h-4 w-4" />
-          פתיחת משימה חדשה
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" className="min-h-11" onClick={() => navigate('/tasks/new')}>
+            <ClipboardPlus className="h-4 w-4" />
+            פתיחת משימה חדשה
+          </Button>
+          <Button size="sm" variant="outline" className="min-h-11" onClick={() => navigate('/visits/new')}>
+            תיעוד ביקור
+          </Button>
+        </div>
       </div>
 
-      <div className="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1fr)_288px] xl:items-start xl:gap-8">
-        <div className="flex min-w-0 flex-col gap-5">
-          {taskQueue}
-          <div className="xl:hidden">
-            <WaitingUnits
-              units={waitingUnits}
-              overdueOf={(unitId) =>
-                myTasks.filter((task) => task.unitId === unitId && isOverdue(task)).length
-              }
-            />
-          </div>
-          {livingStrip}
+      <Panel className="!p-0 overflow-hidden">
+        <div className="border-b border-hairline px-4 py-3">
+          <h2 className="text-[17px] font-semibold">מענה חדש</h2>
         </div>
-        <aside className="hidden min-w-0 space-y-5 xl:block">
-          <WaitingUnits
-            units={waitingUnits}
-            overdueOf={(unitId) =>
-              myTasks.filter((task) => task.unitId === unitId && isOverdue(task)).length
-            }
-          />
-          <div className="rounded-xl border border-hairline bg-paper p-5">
-            <h2 className="mb-3 text-[15px] font-semibold">המשך עבודה</h2>
-            <ul className="space-y-1">
-              <li>
-                <Link to="/follow-up" className="flex min-h-10 items-center text-[14px] font-medium text-signal-blue hover:underline">
-                  מעקב חריגות ותגובות
-                </Link>
-              </li>
-              <li>
-                <Link to="/visits" className="flex min-h-10 items-center text-[14px] font-medium text-signal-blue hover:underline">
-                  ביקורים ביחידות שלי
-                </Link>
-              </li>
-              <li>
-                <Link to="/units?intent=visit" className="flex min-h-10 items-center text-[14px] font-medium text-signal-blue hover:underline">
-                  תיעוד ביקור
-                </Link>
-              </li>
-            </ul>
-          </div>
-        </aside>
-      </div>
+        {replies.length === 0 ? (
+          <p className="px-4 py-6 text-[14px] text-slate-gray">אין תגובה חדשה שממתינה לך</p>
+        ) : (
+          replies.map((task) => (
+            <DecisionRow
+              key={task.id}
+              task={task}
+              userId={currentUser.id}
+              seenReplyIds={seen}
+              actionLabel="פתח את המענה"
+            />
+          ))
+        )}
+      </Panel>
+
+      <Panel className="!p-0 overflow-hidden">
+        <div className="flex items-center justify-between border-b border-hairline px-4 py-3">
+          <h2 className="text-[17px] font-semibold">משימות הדורשות טיפול</h2>
+          <Link to="/tasks" className="text-[13px] font-semibold text-signal-blue hover:underline">
+            מרכז המשימות
+          </Link>
+        </div>
+        {treatment.length === 0 ? (
+          <p className="px-4 py-6 text-[14px] text-slate-gray">אין משימה שדורשת טיפול כרגע</p>
+        ) : (
+          treatment.map((task) => (
+            <DecisionRow
+              key={task.id}
+              task={task}
+              userId={currentUser.id}
+              seenReplyIds={seen}
+              actionLabel="פתח לטיפול"
+            />
+          ))
+        )}
+      </Panel>
+
+      <Panel className="!p-0 overflow-hidden">
+        <div className="border-b border-hairline px-4 py-3">
+          <h2 className="text-[17px] font-semibold">ממתינות לגורם אחר</h2>
+        </div>
+        {waiting.length === 0 ? (
+          <p className="px-4 py-6 text-[14px] text-slate-gray">אין משימה שממתינה לגורם אחר</p>
+        ) : (
+          waiting.map((task) => (
+            <DecisionRow
+              key={task.id}
+              task={task}
+              userId={currentUser.id}
+              seenReplyIds={seen}
+              actionLabel="פתח מעקב"
+            />
+          ))
+        )}
+      </Panel>
+
+      <Panel className="!p-0 overflow-hidden">
+        <div className="flex items-center justify-between border-b border-hairline px-4 py-3">
+          <h2 className="text-[17px] font-semibold">ביקורים קרובים</h2>
+          <Link to="/visits" className="text-[13px] font-semibold text-signal-blue hover:underline">
+            כל הביקורים
+          </Link>
+        </div>
+        {upcoming.length === 0 ? (
+          <p className="px-4 py-6 text-[14px] text-slate-gray">אין ביקור מתוכנן בנתוני הדמו</p>
+        ) : (
+          <ul className="divide-y divide-hairline">
+            {upcoming.map((visit) => {
+              const member = getMember(visit.unitId, visit.memberId)
+              return (
+                <li key={visit.id}>
+                  <Link
+                    to={`/units/${visit.unitId}/visits/${visit.id}`}
+                    className="block px-4 py-3 hover:bg-soft-cyan"
+                  >
+                    <div className="font-semibold text-signal-blue">
+                      {formatDateHe(visit.date)}
+                      {visit.timeHe ? ` · ${visit.timeHe}` : ''} · משפחת {visit.familyName}
+                    </div>
+                    <p className="text-[13px] text-slate-gray">
+                      {member?.name ?? 'ללא אדם ראשי'} · {visit.summary}
+                    </p>
+                  </Link>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </Panel>
+
+      <Panel>
+        <h2 className="mb-3 text-[16px] font-semibold">מעבר ישיר</h2>
+        <ul className="grid gap-2 sm:grid-cols-2">
+          {units.slice(0, 6).map((unit) => (
+            <li key={unit.id} className="rounded-lg border border-hairline px-3 py-2">
+              <Link to={`/units/${unit.id}`} className="font-semibold text-signal-blue hover:underline">
+                משפחת {unit.familyName}
+              </Link>
+              <div className="mt-1 flex flex-wrap gap-2">
+                {unit.members.map((member) => (
+                  <Link
+                    key={member.id}
+                    to={`/units/${unit.id}/people/${member.id}`}
+                    className="text-[12px] text-slate-gray hover:underline"
+                  >
+                    {member.name}
+                  </Link>
+                ))}
+              </div>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-3 text-[12px] text-slate-gray">
+          {myTasks.filter(isOpenWork).length} משימות פתוחות בהיקף שלך. המעקב הרוחבי נמצא במסך המעקב.
+        </p>
+        <Link to="/follow-up" className="mt-1 inline-flex text-[13px] font-semibold text-signal-blue hover:underline">
+          פתיחת מרכז המעקב
+        </Link>
+      </Panel>
     </div>
   )
 }

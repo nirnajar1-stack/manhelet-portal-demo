@@ -100,7 +100,7 @@ export function UnitsList() {
           {filtered.map((u) => {
             const href =
               intent === 'visit'
-                ? `/units/${u.id}?tab=visits&action=visit`
+                ? `/visits/new?unitId=${u.id}`
                 : intent === 'rehab'
                   ? `/units/${u.id}?tab=rehab&action=rehab`
                   : `/units/${u.id}`

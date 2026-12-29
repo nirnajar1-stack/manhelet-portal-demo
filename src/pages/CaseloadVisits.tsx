@@ -54,7 +54,7 @@ export function CaseloadVisits() {
         </div>
         {canRecordVisit(currentUser) && (
           <Link
-            to="/units?intent=visit"
+            to="/visits/new"
             className="inline-flex min-h-11 items-center justify-center rounded-md bg-ink-navy px-4 text-[14px] font-semibold text-paper"
           >
             תיעוד ביקור
