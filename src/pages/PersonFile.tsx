@@ -178,37 +178,16 @@ export function PersonFile() {
       </div>
 
       <Panel>
-        <h1 className="page-title">{member.name}</h1>
-        <p className="page-lede">
-          {member.relation} · משפחת {unit.familyName} · {unit.region}
-        </p>
-        <dl className="mt-3 grid gap-2 text-[14px] sm:grid-cols-2">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
           <div>
-            <dt className="text-[12px] text-mist-gray">טלפון</dt>
-            <dd>
-              {member.phone ? (
-                <a className="font-semibold text-signal-blue hover:underline" href={`tel:${member.phone}`}>
-                  {member.phone}
-                </a>
-              ) : (
-                'אין טלפון בתיק'
-              )}
-            </dd>
+            <h1 className="page-title">{member.name}</h1>
+            <p className="page-lede">
+              {member.relation} · משפחת {unit.familyName} · {unit.region}
+              {member.phone ? ` · ${member.phone}` : ''}
+              {matam ? ` · מת״ם ${matam.name}` : ''}
+            </p>
           </div>
-          <div>
-            <dt className="text-[12px] text-mist-gray">יחידת טיפול</dt>
-            <dd>
-              <Link className="font-semibold text-signal-blue hover:underline" to={`/units/${unit.id}`}>
-                משפחת {unit.familyName}
-              </Link>
-            </dd>
-          </div>
-          <div>
-            <dt className="text-[12px] text-mist-gray">מת״ם אחראי</dt>
-            <dd>{matam?.name ?? 'לא צוין'}</dd>
-          </div>
-        </dl>
-        <div className="mt-3 flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2">
           {canCreateTask(currentUser) && (
             <Link
               to={`/tasks/new?unitId=${unit.id}&memberId=${member.id}`}
@@ -225,6 +204,7 @@ export function PersonFile() {
               תיעוד ביקור
             </Link>
           )}
+        </div>
         </div>
       </Panel>
 
@@ -253,58 +233,75 @@ export function PersonFile() {
       {!ready && <p className="text-slate-gray">טוען את תיק האדם…</p>}
 
       {tab === 'snapshot' && (
-        <Panel>
-          <h2 className="mb-3 text-[16px] font-semibold">תמונת מצב</h2>
-          <dl className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <dt className="text-[12px] text-mist-gray">משימות פתוחות</dt>
-              <dd>
-                {openTasks[0] ? (
-                  <Link className="font-semibold text-signal-blue hover:underline" to={`/tasks/${openTasks[0].id}`}>
-                    {openTasks.length} · {openTasks[0].title}
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Panel className="!p-0 overflow-hidden">
+            <div className="border-b border-hairline px-5 py-4">
+              <h2 className="text-[16px] font-semibold">משימות פתוחות</h2>
+            </div>
+            {openTasks.length === 0 ? (
+              <p className="px-5 py-6 text-[13px] text-slate-gray">אין משימה פתוחה</p>
+            ) : (
+              openTasks.slice(0, 4).map((task) => (
+                <div key={task.id} className="border-b border-hairline px-5 py-4">
+                  <Link to={`/tasks/${task.id}`} className="font-semibold text-signal-blue hover:underline">{task.title}</Link>
+                  <p className="mt-1 text-[12px] text-slate-gray">
+                    {statusLabel[task.status]} · אחראי {getUser(task.ownerId)?.name ?? 'לא צוין'}
+                  </p>
+                  <Link to={`/tasks/${task.id}`} className="mt-1 inline-flex text-[13px] font-semibold text-ink-navy hover:underline">
+                    {task.hasNewReply ? 'לקרוא את התגובה' : 'לפתוח את המשימה'}
                   </Link>
-                ) : (
-                  'אין משימה פתוחה'
-                )}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-[12px] text-mist-gray">ביקור אחרון</dt>
-              <dd>
-                {lastVisit ? (
-                  <Link
-                    className="font-semibold text-signal-blue hover:underline"
-                    to={`/units/${unit.id}/visits/${lastVisit.id}`}
-                  >
-                    {formatDateHe(lastVisit.date)}
-                  </Link>
-                ) : (
-                  'אין ביקור בתיק'
-                )}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-[12px] text-mist-gray">תוכניות שיקום פעילות</dt>
-              <dd>
-                {goals.filter((goal) => goal.mgmtStatus === 'active').length
-                  ? `${goals.filter((goal) => goal.mgmtStatus === 'active').length} מטרות פעילות`
-                  : 'אין מטרת שיקום פעילה'}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-[12px] text-mist-gray">פעילות אחרונה</dt>
-              <dd>
-                {timeline[0] ? (
-                  <Link className="font-semibold text-signal-blue hover:underline" to={timeline[0].href}>
-                    {timeline[0].title}
-                  </Link>
-                ) : (
-                  'אין פעילות משויכת'
-                )}
-              </dd>
-            </div>
-          </dl>
-        </Panel>
+                </div>
+              ))
+            )}
+          </Panel>
+          <Panel>
+            <h2 className="text-[16px] font-semibold">ביקור אחרון</h2>
+            {lastVisit ? (
+              <Link to={`/units/${unit.id}/visits/${lastVisit.id}`} className="mt-3 block hover:underline">
+                <div className="font-semibold text-signal-blue">{formatDateHe(lastVisit.date)} · {lastVisit.visitTypeHe ?? 'ביקור'}</div>
+                <p className="mt-1 text-[14px] leading-relaxed text-slate-gray">{lastVisit.summary}</p>
+              </Link>
+            ) : (
+              <p className="mt-3 text-[13px] text-slate-gray">אין ביקור בתיק</p>
+            )}
+          </Panel>
+          <Panel>
+            <h2 className="text-[16px] font-semibold">מטרות שיקום</h2>
+            {goals.filter((goal) => goal.mgmtStatus === 'active').length === 0 ? (
+              <p className="mt-3 text-[13px] text-slate-gray">אין מטרת שיקום פעילה</p>
+            ) : (
+              <ul className="mt-3 space-y-3">
+                {goals.filter((goal) => goal.mgmtStatus === 'active').map((goal) => {
+                  const progress = goalProgress(goal.id)
+                  return (
+                    <li key={goal.id}>
+                      <Link to={`/rehab/goals/${goal.id}`} className="font-semibold text-signal-blue hover:underline">{goal.nameHe}</Link>
+                      <div className="mt-1 h-2 rounded-full bg-pebble">
+                        <div className="h-2 rounded-full bg-ink-navy" style={{ width: `${progress.pct}%` }} />
+                      </div>
+                      <p className="mt-1 text-[12px] text-slate-gray">{progress.completed} מתוך {progress.total} שלבים</p>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </Panel>
+          <Panel>
+            <h2 className="text-[16px] font-semibold">פעילות אחרונה</h2>
+            {timeline.length === 0 ? (
+              <p className="mt-3 text-[13px] text-slate-gray">אין פעילות משויכת</p>
+            ) : (
+              <ul className="mt-3 space-y-3">
+                {timeline.slice(0, 4).map((item) => (
+                  <li key={item.id}>
+                    <Link to={item.href} className="font-semibold text-signal-blue hover:underline">{item.title}</Link>
+                    <div className="text-[12px] text-mist-gray">{formatDateHe(item.at)}</div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+        </div>
       )}
 
       {tab === 'tasks' && (
@@ -492,12 +489,32 @@ export function PersonFile() {
           <Panel>
             <h2 className="mb-2 text-[16px] font-semibold">זכאות והטבה שניתנה</h2>
             <p className="text-[13px] text-slate-gray">
-              בנתוני הדמו אין רשומת זכאות אישית ואין הטבה שניתנה לאדם זה.
-              {benefitPrograms[0] ? ` התוכנית «${benefitPrograms[0].title}» מופיעה בקטלוג בלבד.` : ''}
+              בנתונים הקיימים אין רשומת זכאות אישית ואין הטבה שניתנה לאדם זה.
             </p>
-            <Link to="/programs" className="mt-2 inline-flex text-[13px] font-semibold text-signal-blue hover:underline">
-              מעבר לתוכניות והטבות
-            </Link>
+          </Panel>
+          <Panel>
+            <p className="text-[12px] font-semibold text-warning-text">הצעה, טרם אושר</p>
+            <h2 className="mt-1 text-[16px] font-semibold">המחשת זכאות והטבה</h2>
+            <p className="mt-2 text-[13px] text-slate-gray">
+              הכרעה 19 עדיין פתוחה. ההמחשה אינה נתון מאושר ואינה משנה את התיק.
+            </p>
+            <dl className="mt-4 grid gap-3 sm:grid-cols-3">
+              <div className="rounded-lg bg-cloud px-4 py-3">
+                <dt className="text-[12px] text-slate-gray">זכאות</dt>
+                <dd className="mt-1 font-semibold">בבדיקה ליחידה</dd>
+              </div>
+              <div className="rounded-lg bg-cloud px-4 py-3">
+                <dt className="text-[12px] text-slate-gray">השתתפות</dt>
+                <dd className="mt-1 font-semibold">טרם נרשמה</dd>
+              </div>
+              <div className="rounded-lg bg-cloud px-4 py-3">
+                <dt className="text-[12px] text-slate-gray">הטבה שניתנה</dt>
+                <dd className="mt-1 font-semibold">אין</dd>
+              </div>
+            </dl>
+            {benefitPrograms[0] && (
+              <p className="mt-3 text-[13px] text-slate-gray">דוגמה מהקטלוג: {benefitPrograms[0].title}</p>
+            )}
           </Panel>
         </div>
       )}

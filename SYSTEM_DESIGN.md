@@ -116,7 +116,7 @@ flowchart TD
   Goal --> Observation[Observation if Matam may write]
 ```
 
-A government representative home lists tasks waiting on that representative, other involved tasks, shared replies the representative already sent, affiliated units and people, and recent activity on tasks the representative may open. The representative can open an involved task and reply on the shared channel. The representative cannot close the task.
+A government representative home lists tasks waiting on that representative, tasks waiting on someone else, other involved tasks, and shared replies the representative already sent. Each task appears in only one of those lists. The representative navigation does not include the Matam follow-up screen. The representative can open an involved task and reply on the shared channel. The representative cannot close the task.
 
 Follow-up is a cross-unit list of blockers: unit, person, domain, owner or waiting-on, last activity, reason, status, and the action to open the task. Workload, ministry commitments, continuity gaps, and quiet tasks are shown only as proposals marked `הצעה, טרם אושר`.
 

@@ -443,8 +443,14 @@ export async function createVisit(input: {
   if (input.memberId && !unit.members.some((member) => member.id === input.memberId)) {
     throw new Error('האדם הראשי אינו שייך ליחידת הטיפול')
   }
+  const participantMemberIds = [
+    ...new Set([
+      ...(input.memberId ? [input.memberId] : []),
+      ...(input.participantMemberIds ?? []),
+    ]),
+  ]
   if (
-    input.participantMemberIds?.some(
+    participantMemberIds.some(
       (id) => !unit.members.some((member) => member.id === id),
     )
   ) {
@@ -462,7 +468,7 @@ export async function createVisit(input: {
         activityAffiliation: 'rehab',
         rehabPrimaryStageId: input.rehabPrimaryStageId,
         secondaryStageIds: input.rehabSecondaryStageIds,
-        participantMemberIds: input.participantMemberIds,
+        participantMemberIds,
         summaryHe: input.summary,
         visitTypeHe: input.visitTypeHe,
         status: 'completed',
@@ -483,7 +489,7 @@ export async function createVisit(input: {
     activityAffiliation: affiliation,
     rehabPrimaryStageId: input.rehabPrimaryStageId,
     rehabSecondaryStageIds: input.rehabSecondaryStageIds,
-    participantMemberIds: input.participantMemberIds,
+    participantMemberIds,
     visitTypeHe: input.visitTypeHe ?? 'ביקור בית',
     status: 'completed',
     timeHe: input.timeHe,

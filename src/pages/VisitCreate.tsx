@@ -108,12 +108,12 @@ export function VisitCreate() {
       </div>
       <div>
         <h1 className="page-title">תיעוד ביקור</h1>
-        <p className="page-lede">
-          יחידה, אדם ראשי, מועד, אופן קיום, משתתפים וסיכום. עריכה וביטול ממתינים להכרעה 17.
-        </p>
+        <p className="page-lede">בחרו את היחידה, את האדם ואת מה שנעשה בביקור.</p>
       </div>
 
-      <Panel className="space-y-4">
+      <Panel className="space-y-6">
+        <section className="space-y-4">
+          <h2 className="text-[16px] font-semibold">מי ומתי</h2>
         <label className="block space-y-1.5">
           <span className="text-[13px] font-semibold">יחידת טיפול</span>
           <select
@@ -192,24 +192,29 @@ export function VisitCreate() {
             </select>
           </label>
         </div>
+        </section>
 
-        <fieldset className="space-y-2">
-          <legend className="text-[13px] font-semibold">משתתפים מיחידת הטיפול</legend>
-          <p className="text-[12px] text-slate-gray">
-            ניתן לבחור רק בני משפחה ביחידה. שיוך מלווה ליחידה ממתין להכרעה 07.
-          </p>
-          {members.map((member) => (
-            <label key={member.id} className="flex min-h-11 items-center gap-2 text-[14px]">
-              <input
-                type="checkbox"
-                checked={participantIds.includes(member.id)}
-                onChange={() => toggleParticipant(member.id)}
-              />
-              {member.name}
-            </label>
-          ))}
-        </fieldset>
+        <section className="space-y-3 border-t border-hairline pt-5">
+          <h2 className="text-[16px] font-semibold">משתתפים</h2>
+          {members.map((member) => {
+            const primary = member.id === memberId
+            return (
+              <label key={member.id} className="flex min-h-11 items-center gap-2 text-[14px]">
+                <input
+                  type="checkbox"
+                  checked={primary || participantIds.includes(member.id)}
+                  disabled={primary}
+                  onChange={() => toggleParticipant(member.id)}
+                />
+                {member.name}
+                {primary ? ' · אדם ראשי' : ''}
+              </label>
+            )
+          })}
+        </section>
 
+        <section className="space-y-3 border-t border-hairline pt-5">
+          <h2 className="text-[16px] font-semibold">שיוך</h2>
         <div className="space-y-1.5">
           <span className="text-[13px] font-semibold">שיוך הפעילות</span>
           <ActivityAffiliationControl
@@ -245,7 +250,10 @@ export function VisitCreate() {
             )}
           </div>
         )}
+        </section>
 
+        <section className="space-y-4 border-t border-hairline pt-5">
+          <h2 className="text-[16px] font-semibold">סיכום</h2>
         <label className="block space-y-1.5">
           <span className="text-[13px] font-semibold">סיכום הביקור</span>
           <Textarea
@@ -256,16 +264,14 @@ export function VisitCreate() {
         </label>
 
         <label className="block space-y-1.5">
-          <span className="text-[13px] font-semibold">פעולות המשך והתחייבויות</span>
+          <span className="text-[13px] font-semibold">פעולות המשך והתחייבויות · הצעה, טרם אושר</span>
           <Textarea
             value={followUpHe}
             onChange={(event) => setFollowUpHe(event.target.value)}
-            placeholder="תיעוד חופשי בלבד. יצירת משימה אוטומטית מהביקור היא הצעה, טרם אושר."
+            placeholder="מה צריך לקרות אחרי הביקור"
           />
-          <span className="block text-[12px] text-slate-gray">
-            השדה נשמר בפרטי הביקור. הוא אינו יוצר משימה ואינו משנה סטטוס.
-          </span>
         </label>
+        </section>
 
         {error && (
           <p className="text-[13px] text-danger" role="alert">

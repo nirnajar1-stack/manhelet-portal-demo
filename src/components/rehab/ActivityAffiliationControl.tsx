@@ -24,7 +24,7 @@ export function ActivityAffiliationControl({
       role="group"
       aria-label="שיוך הפעילות"
       id={id}
-      className="inline-flex w-full max-w-md rounded-md border border-hairline bg-pebble p-0.5"
+      className="grid w-full max-w-md grid-cols-2 rounded-md border border-hairline bg-pebble p-1"
     >
       {(
         [

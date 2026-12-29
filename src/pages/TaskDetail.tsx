@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Lock, Users } from 'lucide-react'
 import { ChannelSelect } from '@/components/tasks/ChannelSelect'
-import { AssumptionBanner } from '@/components/ui/assumption'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Panel } from '@/components/ui/card'
@@ -75,12 +74,12 @@ export function TaskDetail() {
     task?.status === 'done' || task?.status === 'closed'
 
   const viewTabs = useMemo(() => {
-    const tabs: { id: 'all' | ChatterVisibility; label: string }[] = [
-      { id: 'all', label: 'הכול' },
-      { id: 'shared', label: 'משותפת' },
+    if (!canSeeInternal) return [] as { id: 'all' | ChatterVisibility; label: string }[]
+    return [
+      { id: 'all' as const, label: 'הכול' },
+      { id: 'shared' as const, label: 'משותפת' },
+      { id: 'internal' as const, label: 'פנימית' },
     ]
-    if (canSeeInternal) tabs.push({ id: 'internal', label: 'פנימית' })
-    return tabs
   }, [canSeeInternal])
 
   const visibleMessages = applyChatterViewFilter(messages, chatterFilter)
@@ -165,33 +164,12 @@ export function TaskDetail() {
         </span>
       </div>
 
-      <Panel>
-        <p className="text-[13px] text-slate-gray">
-          {task.needsAttention ? 'דורש טיפול' : 'ללא סימון טיפול'}
-          {task.dueDate ? ` · יעד ${formatDateHe(task.dueDate)}` : ''}
-          {member ? ` · ${member.name}` : ''}
-        </p>
-        <div className="mt-3 flex flex-wrap gap-2">
-          <a href="#task-reply" className="inline-flex min-h-11 items-center rounded-md bg-ink-navy px-3 text-[13px] font-semibold text-paper">
-            {isMatam ? 'כתוב תגובה' : 'השב בערוץ המשותף'}
-          </a>
-          {member && (
-            <Link
-              to={`/units/${task.unitId}/people/${member.id}`}
-              className="inline-flex min-h-11 items-center text-[13px] font-semibold text-signal-blue hover:underline"
-            >
-              תיק {member.name}
-            </Link>
-          )}
-        </div>
-      </Panel>
-
       <Panel className="!p-5">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[13px] font-bold text-mist-gray">
-                #{task.number}
+                {task.number}
               </span>
               <Badge
                 tone={
@@ -226,7 +204,7 @@ export function TaskDetail() {
                 אחראי: <strong className="text-ink-navy">{owner?.name}</strong>
               </span>
               <span>
-                מולקולה:{' '}
+                נציג משרד:{' '}
                 <strong className="text-ink-navy">
                   {waiting[0]?.name ?? participants[0]?.name ?? '—'}
                 </strong>
@@ -270,21 +248,16 @@ export function TaskDetail() {
               </>
             ) : (
               <div className="space-y-2">
-                <AssumptionBanner>
-                  כמולקולה ניתן להגיב — ללא שינוי סטטוס או סגירה.
-                </AssumptionBanner>
+                <a href="#task-reply" className="inline-flex min-h-10 items-center rounded-[10px] bg-ink-navy px-4 text-[13px] font-semibold text-paper">
+                  כתיבת תגובה
+                </a>
                 <div className="rounded-lg border border-dashed border-hairline p-3">
                   <p className="text-[12px] font-semibold text-warning-text">הצעה, טרם אושר</p>
-                  <p className="mt-1 text-[13px] text-slate-gray">
-                    «סיימתי את חלקי» ממתין להכרעה 13. הפעולה אינה זמינה ואינה משנה את המשימה.
-                  </p>
+                  <button type="button" disabled className="mt-2 inline-flex min-h-10 items-center rounded-[10px] border border-hairline px-3 text-[13px] font-semibold text-slate-gray opacity-60">
+                    סיימתי את חלקי
+                  </button>
                 </div>
               </div>
-            )}
-            {isMatam && !isTerminal && (
-              <AssumptionBanner>
-                בחירת סטטוס, שיוך גורם מטפל, עריכה וביטול ממתינים להכרעה 12.
-              </AssumptionBanner>
             )}
           </div>
         </div>
@@ -368,7 +341,7 @@ export function TaskDetail() {
         <div className="space-y-4">
           <Panel>
             <div className="mb-2 flex flex-wrap items-center gap-2">
-              <h2 className="text-[16px] font-semibold">רצף הטיפול ופרטי המשימה</h2>
+              <h2 className="text-[16px] font-semibold">פרטי המשימה</h2>
               <Badge tone="muted">
                 {task.domain} › {task.subDomain}
               </Badge>
@@ -424,7 +397,7 @@ export function TaskDetail() {
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-[16px] font-semibold">
-                  תקשורת משותפת עם מולקולות
+                  רצף התגובות
                 </h2>
                 <Badge tone="muted">{visibleMessages.length}</Badge>
                 {canSeeInternal && (
@@ -452,18 +425,6 @@ export function TaskDetail() {
                 ))}
               </div>
             </div>
-
-            {!canSeeInternal && (
-              <AssumptionBanner className="mb-4">
-                מולקולה רואה רק הודעות משותפות. תצוגת «הכול» מסננת תצוגה בלבד.
-              </AssumptionBanner>
-            )}
-            {canSeeInternal && (
-              <AssumptionBanner className="mb-4">
-                הפרדת Chatter (משותפת / פנימית) דורשת בדיקה מול Salesforce לפני
-                ייצור.
-              </AssumptionBanner>
-            )}
 
             <div className="mb-4 space-y-2 rounded-lg border border-hairline bg-cloud/60 p-3">
               <div className="flex gap-2">

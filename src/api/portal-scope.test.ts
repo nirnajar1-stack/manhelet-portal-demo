@@ -52,6 +52,32 @@ describe('portal scope', () => {
     ).rejects.toThrow(/משתתף/)
   })
 
+  it('includes the primary person among visit participants', async () => {
+    const created = await createVisit({
+      unitId: 'unit-cohen',
+      summary: 'סיכום ביקור עם אדם ראשי',
+      visitedBy: 'ניר נ.',
+      memberId: 'm-cohen-1',
+      participantMemberIds: ['m-cohen-2'],
+      actorUserId: 'u-nir',
+    })
+    expect(created.participantMemberIds).toEqual(['m-cohen-1', 'm-cohen-2'])
+  })
+
+  it('rejects a rehab stage that belongs to another person', async () => {
+    await expect(
+      createVisit({
+        unitId: 'unit-mizrahi',
+        summary: 'ביקור שיקומי עם שלב של אדם אחר',
+        visitedBy: 'ניר נ.',
+        memberId: 'm-miz-2',
+        activityAffiliation: 'rehab',
+        rehabPrimaryStageId: 'ps-dan-e-2',
+        actorUserId: 'u-nir',
+      }),
+    ).rejects.toThrow(/שלב|בן המשפחה|שייך/)
+  })
+
   it('does not let a government representative record a visit', async () => {
     await expect(
       createVisit({

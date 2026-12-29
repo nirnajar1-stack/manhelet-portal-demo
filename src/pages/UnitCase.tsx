@@ -148,8 +148,6 @@ export function UnitCase() {
         <div className="flex flex-wrap gap-2">
           {canCreateTask(currentUser) && (
             <Button
-              size="sm"
-              className="min-h-11 w-full sm:min-h-0 sm:w-auto"
               onClick={() => navigate(`/tasks/new?unitId=${unit.id}`)}
             >
               משימה חדשה לתיק
@@ -157,9 +155,7 @@ export function UnitCase() {
           )}
           {canRecordVisit(currentUser) && (
             <Button
-              size="sm"
               variant="outline"
-              className="min-h-11 w-full sm:min-h-0 sm:w-auto"
               onClick={() => navigate(`/visits/new?unitId=${unit.id}`)}
             >
               תיעוד ביקור
@@ -191,7 +187,7 @@ export function UnitCase() {
       {tab === 'overview' && (
         <div className="grid gap-4 lg:grid-cols-2">
           <Panel className="!p-0 overflow-hidden">
-            <div className="border-b border-hairline px-4 py-3">
+            <div className="border-b border-hairline px-5 py-4">
               <h2 className="text-[16px] font-semibold">בני המשפחה</h2>
             </div>
             <ul className="divide-y divide-hairline">
@@ -199,10 +195,10 @@ export function UnitCase() {
                 <li key={member.id}>
                   <Link
                     to={`/units/${unit.id}/people/${member.id}`}
-                    className="flex min-h-12 items-center justify-between px-4 py-3 hover:bg-soft-cyan"
+                    className="flex min-h-12 items-center justify-between gap-3 px-5 py-4 hover:bg-soft-cyan"
                   >
                     <span className="font-semibold text-ink-navy">{member.name}</span>
-                    <span className="text-[12px] text-slate-gray">{member.relation}</span>
+                    <span className="shrink-0 text-[12px] text-slate-gray">{member.relation}</span>
                   </Link>
                 </li>
               ))}
@@ -210,18 +206,18 @@ export function UnitCase() {
           </Panel>
 
           <Panel className="!p-0 overflow-hidden">
-            <div className="border-b border-hairline px-4 py-3">
+            <div className="border-b border-hairline px-5 py-4">
               <h2 className="text-[16px] font-semibold">משימות וגורמי טיפול</h2>
             </div>
             {unitTasks.filter((task) => !isTerminalTask(task)).length === 0 ? (
-              <p className="px-4 py-6 text-[13px] text-slate-gray">אין משימה פתוחה ביחידה</p>
+              <p className="px-5 py-6 text-[13px] text-slate-gray">אין משימה פתוחה ביחידה</p>
             ) : (
               <ul className="divide-y divide-hairline">
                 {unitTasks
                   .filter((task) => !isTerminalTask(task))
                   .slice(0, 5)
                   .map((task) => (
-                    <li key={task.id} className="px-4 py-3">
+                    <li key={task.id} className="px-5 py-4">
                       <Link to={`/tasks/${task.id}`} className="font-semibold text-signal-blue hover:underline">
                         {task.title}
                       </Link>
@@ -238,18 +234,18 @@ export function UnitCase() {
           </Panel>
 
           <Panel className="!p-0 overflow-hidden">
-            <div className="border-b border-hairline px-4 py-3">
+            <div className="border-b border-hairline px-5 py-4">
               <h2 className="text-[16px] font-semibold">ביקורים אחרונים</h2>
             </div>
             {recentVisits.length === 0 ? (
-              <p className="px-4 py-6 text-[13px] text-slate-gray">אין ביקור בתיק</p>
+              <p className="px-5 py-6 text-[13px] text-slate-gray">אין ביקור בתיק</p>
             ) : (
               <ul className="divide-y divide-hairline">
                 {recentVisits.map((visit) => (
                   <li key={visit.id}>
                     <Link
                       to={`/units/${unit.id}/visits/${visit.id}`}
-                      className="block px-4 py-3 hover:bg-soft-cyan"
+                      className="block px-5 py-4 hover:bg-soft-cyan"
                     >
                       <div className="font-semibold text-signal-blue">
                         {formatDateHe(visit.date)} · {visit.visitTypeHe ?? 'ביקור'}
@@ -263,18 +259,18 @@ export function UnitCase() {
           </Panel>
 
           <Panel className="!p-0 overflow-hidden">
-            <div className="border-b border-hairline px-4 py-3">
+            <div className="border-b border-hairline px-5 py-4">
               <h2 className="text-[16px] font-semibold">תוכניות ומטרות שיקום</h2>
             </div>
             {goals.length === 0 ? (
-              <p className="px-4 py-6 text-[13px] text-slate-gray">אין מטרת שיקום ביחידה</p>
+              <p className="px-5 py-6 text-[13px] text-slate-gray">אין מטרת שיקום ביחידה</p>
             ) : (
               <ul className="divide-y divide-hairline">
                 {goals.slice(0, 5).map(({ member, goal }) => (
                   <li key={goal.id}>
                     <Link
                       to={`/rehab/goals/${goal.id}`}
-                      className="block px-4 py-3 hover:bg-soft-cyan"
+                      className="block px-5 py-4 hover:bg-soft-cyan"
                     >
                       <div className="font-semibold text-signal-blue">{goal.nameHe}</div>
                       <p className="text-[12px] text-slate-gray">
@@ -288,12 +284,12 @@ export function UnitCase() {
           </Panel>
 
           <Panel className="lg:col-span-2 !p-0 overflow-hidden">
-            <div className="border-b border-hairline px-4 py-3">
+            <div className="border-b border-hairline px-5 py-4">
               <h2 className="text-[16px] font-semibold">התפתחויות אחרונות</h2>
             </div>
             <ul className="divide-y divide-hairline">
               {developments.map((task) => (
-                <li key={task.id} className="px-4 py-3">
+                <li key={task.id} className="px-5 py-4">
                   <Link to={`/tasks/${task.id}`} className="font-semibold text-signal-blue hover:underline">
                     {task.title}
                   </Link>
@@ -407,7 +403,7 @@ export function UnitCase() {
             {docs.map((d) => (
               <li
                 key={d.id}
-                className="flex items-center justify-between px-4 py-3 sm:px-6"
+                className="flex items-center justify-between px-5 py-4 sm:px-6"
               >
                 <div>
                   <div className="font-medium">{d.name}</div>

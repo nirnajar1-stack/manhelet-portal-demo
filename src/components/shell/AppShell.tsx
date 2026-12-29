@@ -55,10 +55,9 @@ const matamDemoNav = [
 const matamNav = [...matamWorkNav, ...matamMoreNav, ...matamDemoNav]
 
 const moleculeWorkNav = [
-  { to: '/molecule', label: 'היום', icon: Home },
-  { to: '/tasks', label: 'משימות', icon: CheckSquare, badgeKey: 'tasks' as const },
-  { to: '/units', label: 'יחידות משויכות', icon: Users },
-  { to: '/follow-up', label: 'מעקב', icon: Bell },
+  { to: '/molecule', label: 'מה דורש מענה', icon: Home },
+  { to: '/tasks', label: 'המשימות שלי', icon: CheckSquare, badgeKey: 'tasks' as const },
+  { to: '/units', label: 'יחידות ואנשים', icon: Users },
   { to: '/visits', label: 'ביקורים', icon: CalendarDays },
 ]
 
