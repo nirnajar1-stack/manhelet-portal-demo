@@ -161,12 +161,24 @@ export function FollowUp() {
               תגובה חדשה <strong>{replyCount}</strong>
             </button>
             {byUnit.map((item) => (
-              <button key={item.id} type="button" onClick={() => setUnitId(item.id)} className="rounded-full bg-pebble px-3 py-2 text-[13px]">
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={unitId === item.id}
+                onClick={() => setUnitId(item.id)}
+                className={`rounded-full px-3 py-2 text-[13px] ${unitId === item.id ? 'bg-ink-navy text-paper' : 'bg-pebble text-ink-navy'}`}
+              >
                 {item.name} {item.count}
               </button>
             ))}
             {byHandler.slice(0, 4).map((item) => (
-              <button key={item.id} type="button" onClick={() => setHandlerId(item.id)} className="rounded-full bg-pebble px-3 py-2 text-[13px]">
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={handlerId === item.id}
+                onClick={() => setHandlerId(item.id)}
+                className={`rounded-full px-3 py-2 text-[13px] ${handlerId === item.id ? 'bg-ink-navy text-paper' : 'bg-pebble text-ink-navy'}`}
+              >
                 {item.name} {item.count}
               </button>
             ))}

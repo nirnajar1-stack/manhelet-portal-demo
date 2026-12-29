@@ -418,6 +418,7 @@ export function TaskDetail() {
                     key={f.id}
                     type="button"
                     onClick={() => setChatterFilter(f.id)}
+                    aria-pressed={chatterFilter === f.id}
                     className={cn(
                       'rounded-md px-2.5 py-1 text-[12px] font-medium',
                       chatterFilter === f.id
@@ -436,6 +437,7 @@ export function TaskDetail() {
                 <button
                   type="button"
                   onClick={() => setVisibility('shared')}
+                  aria-pressed={visibility === 'shared'}
                   className={cn(
                     'rounded-md px-2 py-1 text-[12px] font-medium',
                     visibility === 'shared'
@@ -449,6 +451,7 @@ export function TaskDetail() {
                   <button
                     type="button"
                     onClick={() => setVisibility('internal')}
+                    aria-pressed={visibility === 'internal'}
                     className={cn(
                       'rounded-md px-2 py-1 text-[12px] font-medium',
                       visibility === 'internal'
