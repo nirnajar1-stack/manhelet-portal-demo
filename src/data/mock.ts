@@ -19,7 +19,7 @@ export const ASSUMPTIONS = [
   'שדות חובה בפתיחת משימה — הנחה שמרנית; לאימות מול Salesforce',
   'ביקורים ושיקום — אבטיפוס מבני בלבד, ללא מידע קליני/רפואי',
   'תוכן בית המנהלת הוא דמה ואינו משקף אירועים רגישים',
-  'הרשאות מולקולה: ללא שינוי סטטוס / סגירת משימה; ללא הודעות פנימיות',
+  'הרשאות נציג משרד: ללא שינוי סטטוס / סגירת משימה; ללא הודעות פנימיות',
   'סגירת משימה מחייבת תיעוד Chatter של לפחות 20 תווים',
 ] as const
 
@@ -92,7 +92,7 @@ export const units: TreatmentUnit[] = [
     lastActivityAt: '2026-12-26T09:10:00',
     needsAttention: false,
     matamId: 'u-nir',
-    summary: 'מעקב שיקום ותיאום מול מולקולת הבריאות.',
+    summary: 'מעקב שיקום ותיאום מול נציג משרד הבריאות.',
     members: [
       { id: 'm-levi-1', name: 'יואב לוי', relation: 'בן משפחה', phone: '050-0000101' },
       { id: 'm-levi-2', name: 'מיכל לוי', relation: 'אם', phone: '050-0000102' },
@@ -108,7 +108,7 @@ export const units: TreatmentUnit[] = [
     needsAttention: true,
     matamId: 'u-nir',
     summary:
-      'דניאל במטרת השתלבות בתעסוקה (שלב בניית תוכנית) עם חסם תיאום מול הכשרה; במקביל חיזוק עצמאות. רות שותפה בביקורים. חסם מול משרד — דורש תיאום מולקולה.',
+      'דניאל במטרת השתלבות בתעסוקה (שלב בניית תוכנית) עם חסם תיאום מול הכשרה; במקביל חיזוק עצמאות. רות שותפה בביקורים. חסם מול משרד — דורש תיאום מול נציג המשרד.',
     members: [
       { id: 'm-miz-1', name: 'דניאל מזרחי', relation: 'בן משפחה', phone: '050-0000201' },
       { id: 'm-miz-2', name: 'רות מזרחי', relation: 'אחות', phone: '050-0000202' },
@@ -162,7 +162,7 @@ export const tasks: Task[] = [
     waitingOnIds: ['u-dana'],
     dueDate: '2026-12-27',
     updatedAt: '2026-12-28T14:20:00',
-    createdAt: '2026-12-20T10:00:00',
+    createdAt: '2026-12-26T09:00:00',
     hasNewReply: true,
     lastActivity: 'תגובה חדשה מדנה ל. — ממתינים לאישור דיור',
   },
@@ -186,7 +186,7 @@ export const tasks: Task[] = [
     updatedAt: '2026-12-27T17:00:00',
     createdAt: '2026-12-18T09:00:00',
     hasNewReply: false,
-    lastActivity: 'הועבר למולקולה — ממתין למענה',
+    lastActivity: 'הועבר לנציג המשרד — ממתין למענה',
   },
   {
     id: 't-1003',
@@ -214,7 +214,7 @@ export const tasks: Task[] = [
     id: 't-1004',
     number: 'TSK-1004',
     title: 'חסם אישור מול משרד',
-    description: 'חסם תהליכי — נדרש תיאום מולקולה.',
+    description: 'חסם תהליכי — נדרש תיאום מול נציג המשרד.',
     status: 'waiting',
     needsAttention: true,
     priority: 'urgent',
@@ -396,7 +396,7 @@ export let chatterSeed: ChatterMessage[] = [
     taskId: 't-1001',
     authorId: 'u-nir',
     body: 'פתחתי את המשימה אחרי שיחה עם המשפחה. נדרש אישור דיור זמני.',
-    createdAt: '2026-12-20T10:15:00',
+    createdAt: '2026-12-26T10:15:00',
     visibility: 'shared',
   },
   {
@@ -564,14 +564,14 @@ export const orgNews: OrgNewsItem[] = [
     id: 'o-3',
     kind: 'event',
     title: 'מפגש צוות ארצי — יום ג׳',
-    summary: 'מפגש דמה לתיאום עבודה בין מת״מים ומולקולות.',
+    summary: 'מפגש דמה לתיאום עבודה בין מת״מים ונציגי משרדים.',
     date: '2026-11-04',
   },
   {
     id: 'o-4',
     kind: 'initiative',
     title: 'יוזמה: שיפור זמני מענה בין משרדים',
-    summary: 'פיילוט תיאום מהיר מול מולקולות נבחרות.',
+    summary: 'פיילוט תיאום מהיר מול נציגי משרדים נבחרים.',
     date: '2026-10-28',
   },
   {
@@ -626,11 +626,11 @@ export const knowledgeItems: KnowledgeItem[] = [
     id: 'k-1',
     title: 'עדכון נוהל סיוע בדיור זמני — 2025',
     category: 'נהלים',
-    summary: 'שינויים בהארכת סבסוד, מסלול ועדת חריגים ותיעוד מול מולקולת דיור.',
+    summary: 'שינויים בהארכת סבסוד, מסלול ועדת חריגים ותיעוד מול נציג משרד הדיור.',
   },
   {
     id: 'k-2',
-    title: 'עבודה מול מולקולות',
+    title: 'עבודה מול נציגי משרדים',
     category: 'נהלים',
     summary: 'עקרונות תיאום והמתנה למענה.',
   },

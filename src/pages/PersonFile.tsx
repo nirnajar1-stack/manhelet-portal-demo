@@ -496,7 +496,7 @@ export function PersonFile() {
             <p className="text-[12px] font-semibold text-warning-text">הצעה, טרם אושר</p>
             <h2 className="mt-1 text-[16px] font-semibold">המחשת זכאות והטבה</h2>
             <p className="mt-2 text-[13px] text-slate-gray">
-              הכרעה 19 עדיין פתוחה. ההמחשה אינה נתון מאושר ואינה משנה את התיק.
+              ההמחשה מפרידה בין זכאות, השתתפות והטבה שניתנה. היא אינה נתון מאושר ואינה משנה את התיק.
             </p>
             <dl className="mt-4 grid gap-3 sm:grid-cols-3">
               <div className="rounded-lg bg-cloud px-4 py-3">

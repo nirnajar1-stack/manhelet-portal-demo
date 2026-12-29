@@ -443,7 +443,7 @@ export function AppShell() {
               imgClassName="max-w-full"
             />
           </div>
-          <nav className="flex flex-1 flex-col gap-1.5 overflow-y-auto p-4 pt-5" aria-label="ניווט ראשי">
+          <nav className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto p-4 pt-5" aria-label="ניווט ראשי">
             <p className="px-3 pb-1 text-[11px] font-semibold text-paper/60">עבודה</p>
             {workNav.map((item) => (
               <SideNavLink key={item.to} item={item} attentionCount={attentionCount} />

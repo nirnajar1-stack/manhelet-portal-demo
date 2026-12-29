@@ -111,9 +111,9 @@ export function VisitCreate() {
         <p className="page-lede">בחרו את היחידה, את האדם ואת מה שנעשה בביקור.</p>
       </div>
 
-      <Panel className="space-y-6">
-        <section className="space-y-4">
-          <h2 className="text-[16px] font-semibold">מי ומתי</h2>
+      <Panel className="space-y-5">
+        <section className="grid gap-3 lg:grid-cols-2">
+          <h2 className="text-[16px] font-semibold lg:col-span-2">מי ומתי</h2>
         <label className="block space-y-1.5">
           <span className="text-[13px] font-semibold">יחידת טיפול</span>
           <select

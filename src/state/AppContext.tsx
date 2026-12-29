@@ -138,7 +138,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const changeStatus = useCallback(
     async (taskId: string, status: TaskStatus) => {
       if (!canChangeTaskStatus(currentUser)) {
-        showToast('למולקולה אין הרשאה לשנות סטטוס')
+        showToast('לנציג המשרד אין הרשאה לשנות סטטוס')
         return
       }
       if (status === 'done' || status === 'closed') {
@@ -168,7 +168,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const toggleNeedsAttention = useCallback(
     async (taskId: string, value: boolean) => {
       if (!canChangeTaskStatus(currentUser)) {
-        showToast('למולקולה אין הרשאה לשנות סימון טיפול')
+        showToast('לנציג המשרד אין הרשאה לשנות סימון טיפול')
         return
       }
       try {
@@ -189,7 +189,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       visibility: ChatterVisibility = 'shared',
     ) => {
       if (!canCloseTask(currentUser)) {
-        showToast('למולקולה אין הרשאה לסגור משימה')
+        showToast('לנציג המשרד אין הרשאה לסגור משימה')
         return false
       }
       try {
@@ -213,7 +213,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const addChatter = useCallback(
     async (taskId: string, body: string, visibility: ChatterVisibility) => {
       if (visibility === 'internal' && !canPostInternalChatter(currentUser)) {
-        showToast('למולקולה אין הרשאה להודעות פנימיות')
+        showToast('לנציג המשרד אין הרשאה להודעות פנימיות')
         return
       }
       try {

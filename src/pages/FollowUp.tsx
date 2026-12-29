@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, Navigate } from 'react-router-dom'
 import { Panel } from '@/components/ui/card'
-import { getMember, getUnit, getUser, statusLabel } from '@/data/mock'
+import { getMember, getUnit, getUser, statusLabel, units as allUnits } from '@/data/mock'
 import { matamCaseloadTasks, visibleTasks } from '@/lib/access'
 import { isOverdue, isTerminalTask, isWaitingOnUser, showsNewReply } from '@/lib/task-queue'
 import { formatDateHe } from '@/lib/utils'
@@ -17,6 +17,17 @@ function reasonsOf(task: Task, userId: string, seen: Set<string>) {
   if (showsNewReply(task, seen)) reasons.push('תגובה חדשה')
   if (isWaitingOnUser(task, userId)) reasons.push('ממתינה לי')
   return reasons
+}
+
+function daysSince(iso: string) {
+  const then = new Date(iso.slice(0, 10)).getTime()
+  const today = new Date('2026-12-29').getTime()
+  return Math.max(0, Math.round((today - then) / 86400000))
+}
+
+function unitsOf(tasks: Task[]) {
+  const ids = [...new Set(tasks.map((task) => task.unitId))]
+  return ids.map((id) => allUnits.find((unit) => unit.id === id)).filter((unit) => Boolean(unit)) as typeof allUnits
 }
 
 function nextAction(task: Task, userId: string, seen: Set<string>) {
@@ -35,6 +46,7 @@ export function FollowUp() {
   const [handlerId, setHandlerId] = useState('all')
   const [exception, setException] = useState<ExceptionType>('all')
   const [tab, setTab] = useState<'watch' | 'proposals'>('watch')
+  const [filtersOpen, setFiltersOpen] = useState(false)
 
   useEffect(() => {
     void refreshTasks()
@@ -102,7 +114,6 @@ export function FollowUp() {
   const ministry = mine.filter(
     (task) => !isTerminalTask(task) && task.waitingOnIds.some((id) => getUser(id)?.role === 'molecule'),
   )
-  const continuity = watch.filter((task) => task.waitingOnIds.length > 0 && isOverdue(task))
   const quiet = mine
     .filter((task) => !isTerminalTask(task))
     .slice()
@@ -139,50 +150,32 @@ export function FollowUp() {
 
       {tab === 'watch' && (
         <>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <button type="button" onClick={() => setException('overdue')} className="rounded-xl border border-hairline bg-paper p-4 text-start">
-              <div className="text-[12px] text-slate-gray">חריגה מיעד</div>
-              <div className="mt-1 text-[28px] font-semibold">{overdueCount}</div>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => setException('overdue')} className="rounded-full border border-hairline bg-paper px-3 py-2 text-[13px]">
+              חריגה מיעד <strong>{overdueCount}</strong>
             </button>
-            <button type="button" onClick={() => setException('waiting')} className="rounded-xl border border-hairline bg-paper p-4 text-start">
-              <div className="text-[12px] text-slate-gray">ממתינות לגורם</div>
-              <div className="mt-1 text-[28px] font-semibold">{waitingCount}</div>
+            <button type="button" onClick={() => setException('waiting')} className="rounded-full border border-hairline bg-paper px-3 py-2 text-[13px]">
+              ממתינות לגורם <strong>{waitingCount}</strong>
             </button>
-            <button type="button" onClick={() => setException('reply')} className="rounded-xl border border-hairline bg-paper p-4 text-start">
-              <div className="text-[12px] text-slate-gray">תגובה חדשה</div>
-              <div className="mt-1 text-[28px] font-semibold">{replyCount}</div>
+            <button type="button" onClick={() => setException('reply')} className="rounded-full border border-hairline bg-paper px-3 py-2 text-[13px]">
+              תגובה חדשה <strong>{replyCount}</strong>
             </button>
+            {byUnit.map((item) => (
+              <button key={item.id} type="button" onClick={() => setUnitId(item.id)} className="rounded-full bg-pebble px-3 py-2 text-[13px]">
+                {item.name} {item.count}
+              </button>
+            ))}
+            {byHandler.slice(0, 4).map((item) => (
+              <button key={item.id} type="button" onClick={() => setHandlerId(item.id)} className="rounded-full bg-pebble px-3 py-2 text-[13px]">
+                {item.name} {item.count}
+              </button>
+            ))}
           </div>
 
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Panel>
-              <h2 className="mb-3 text-[15px] font-semibold">לפי יחידה</h2>
-              <ul className="space-y-2">
-                {byUnit.map((item) => (
-                  <li key={item.id}>
-                    <button type="button" className="flex w-full items-center justify-between text-[13px]" onClick={() => setUnitId(item.id)}>
-                      <span>משפחת {item.name}</span>
-                      <span className="font-semibold">{item.count}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </Panel>
-            <Panel>
-              <h2 className="mb-3 text-[15px] font-semibold">לפי גורם מטפל</h2>
-              <ul className="space-y-2">
-                {byHandler.map((item) => (
-                  <li key={item.id}>
-                    <button type="button" className="flex w-full items-center justify-between text-[13px]" onClick={() => setHandlerId(item.id)}>
-                      <span>{item.name}</span>
-                      <span className="font-semibold">{item.count}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </Panel>
-          </div>
-
+          <button type="button" className="text-[13px] font-semibold text-signal-blue" onClick={() => setFiltersOpen((open) => !open)}>
+            {filtersOpen ? 'הסתרת סינון' : 'סינון לפי יחידה, תחום, גורם וחריגה'}
+          </button>
+          {filtersOpen && (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <label className="block space-y-1">
               <span className="text-[12px] font-semibold">יחידה</span>
@@ -217,6 +210,7 @@ export function FollowUp() {
               </select>
             </label>
           </div>
+          )}
 
           <Panel className="!p-0 overflow-hidden">
             {rows.length === 0 ? (
@@ -256,7 +250,7 @@ export function FollowUp() {
                           <td className="px-4 py-3">{reasonsOf(task, currentUser.id, seen).join(' · ')}</td>
                           <td className="px-4 py-3">
                             <div>{statusLabel[task.status]}</div>
-                            <div className="text-slate-gray">{formatDateHe(task.updatedAt)}</div>
+                            <div className="text-slate-gray">פעילות אחרונה {formatDateHe(task.updatedAt)}</div>
                           </td>
                           <td className="px-4 py-3">
                             <Link to={`/tasks/${task.id}`} className="font-semibold text-ink-navy hover:underline">
@@ -292,43 +286,66 @@ export function FollowUp() {
           </Panel>
           <Panel>
             <p className="text-[12px] font-semibold text-warning-text">הצעה, טרם אושר</p>
-            <h2 className="mt-1 text-[16px] font-semibold">התחייבויות משרדי ממשלה</h2>
-            <ul className="mt-4 space-y-3">
-              {ministry.map((task) => (
-                <li key={task.id} className="rounded-lg bg-cloud px-3 py-2">
-                  <Link to={`/tasks/${task.id}`} className="font-semibold text-signal-blue hover:underline">{task.title}</Link>
-                  <p className="text-[12px] text-slate-gray">{task.lastActivity}</p>
-                </li>
+            <h2 className="mt-1 text-[16px] font-semibold">התחייבויות לפי משרד</h2>
+            <div className="mt-4 space-y-4">
+              {[...new Set(ministry.flatMap((task) => task.waitingOnIds.map((id) => getUser(id)?.org).filter(Boolean)))].map((org) => (
+                <div key={org}>
+                  <h3 className="text-[14px] font-semibold">{org}</h3>
+                  <ul className="mt-2 space-y-2">
+                    {ministry.filter((task) => task.waitingOnIds.some((id) => getUser(id)?.org === org)).map((task) => (
+                      <li key={task.id} className="rounded-lg bg-cloud px-3 py-2">
+                        <Link to={`/tasks/${task.id}`} className="font-semibold text-signal-blue hover:underline">{task.description}</Link>
+                        <p className="text-[12px] text-slate-gray">
+                          אחראי {getUser(task.ownerId)?.name} · {statusLabel[task.status]}
+                          {task.dueDate ? ` · יעד ${formatDateHe(task.dueDate)}` : ''}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               ))}
-              {ministry.length === 0 && <li className="text-[13px] text-slate-gray">אין המתנה לנציג בהיקף זה</li>}
+              {ministry.length === 0 && <p className="text-[13px] text-slate-gray">אין המתנה לנציג בהיקף זה</p>}
+            </div>
+          </Panel>
+          <Panel>
+            <p className="text-[12px] font-semibold text-warning-text">הצעה, טרם אושר</p>
+            <h2 className="mt-1 text-[16px] font-semibold">ימים מאז קשר אחרון</h2>
+            <ul className="mt-4 space-y-3">
+              {unitsOf(mine).map((unit) => {
+                const days = daysSince(unit.lastActivityAt)
+                return (
+                  <li key={unit.id}>
+                    <div className="flex justify-between text-[13px]">
+                      <Link to={`/units/${unit.id}`} className="font-semibold text-signal-blue hover:underline">משפחת {unit.familyName}</Link>
+                      <span>{days} ימים</span>
+                    </div>
+                    <div className="mt-1 h-3 rounded-full bg-pebble">
+                      <div className="h-3 rounded-full bg-gold" style={{ width: `${Math.min(100, days * 8)}%` }} />
+                    </div>
+                  </li>
+                )
+              })}
             </ul>
           </Panel>
           <Panel>
             <p className="text-[12px] font-semibold text-warning-text">הצעה, טרם אושר</p>
-            <h2 className="mt-1 text-[16px] font-semibold">פערים ברצף הטיפול</h2>
+            <h2 className="mt-1 text-[16px] font-semibold">משימות ללא פעילות</h2>
+            <p className="mt-1 text-[12px] text-slate-gray">סף המחשה: 7 ימים. זה אינו כלל מאושר.</p>
             <ul className="mt-4 space-y-3">
-              {continuity.map((task) => (
-                <li key={task.id} className="rounded-lg border border-hairline px-3 py-2">
-                  <Link to={`/tasks/${task.id}`} className="font-semibold text-signal-blue hover:underline">
-                    {getUnit(task.unitId)?.familyName} · {task.title}
-                  </Link>
-                  <p className="text-[12px] text-slate-gray">חריגה והמתנה לגורם באותה משימה</p>
-                </li>
-              ))}
-              {continuity.length === 0 && <li className="text-[13px] text-slate-gray">אין משימה שחורגת וגם ממתינה לגורם</li>}
-            </ul>
-          </Panel>
-          <Panel>
-            <p className="text-[12px] font-semibold text-warning-text">הצעה, טרם אושר</p>
-            <h2 className="mt-1 text-[16px] font-semibold">משימות עם עדכון ישן</h2>
-            <p className="mt-1 text-[12px] text-slate-gray">מוצגות המשימות הפתוחות עם העדכון הישן ביותר. אין כאן כלל יעד חדש.</p>
-            <ul className="mt-4 space-y-3">
-              {quiet.map((task) => (
-                <li key={task.id}>
-                  <Link to={`/tasks/${task.id}`} className="font-semibold text-signal-blue hover:underline">{task.title}</Link>
-                  <p className="text-[12px] text-slate-gray">עודכן {formatDateHe(task.updatedAt)}</p>
-                </li>
-              ))}
+              {quiet.map((task) => {
+                const days = daysSince(task.updatedAt)
+                return (
+                  <li key={task.id}>
+                    <div className="flex justify-between gap-3 text-[13px]">
+                      <Link to={`/tasks/${task.id}`} className="font-semibold text-signal-blue hover:underline">{task.title}</Link>
+                      <span>{days} ימים ללא עדכון</span>
+                    </div>
+                    <div className="mt-1 h-2 rounded-full bg-pebble">
+                      <div className={`h-2 rounded-full ${days >= 7 ? 'bg-danger' : 'bg-ink-navy'}`} style={{ width: `${Math.min(100, days * 10)}%` }} />
+                    </div>
+                  </li>
+                )
+              })}
             </ul>
           </Panel>
         </div>

@@ -4,7 +4,7 @@ import { ClipboardPlus } from 'lucide-react'
 import { fetchUnitExtras } from '@/api/stubs'
 import { Button } from '@/components/ui/button'
 import { Panel } from '@/components/ui/card'
-import { getMember, getUnit } from '@/data/mock'
+import { getMember, getUnit, getUser } from '@/data/mock'
 import { matamCaseloadTasks, visibleUnits } from '@/lib/access'
 import { groupMatamHome } from '@/lib/home-queues'
 import { formatDateHe } from '@/lib/utils'
@@ -23,6 +23,9 @@ function TaskCard({ task, action }: { task: Task; action: string }) {
         {unit ? ` · משפחת ${unit.familyName}` : ''}
         {member ? ` · ${member.name}` : ''}
         {task.dueDate ? ` · יעד ${formatDateHe(task.dueDate)}` : ''}
+        {task.waitingOnIds.length > 0
+          ? ` · ממתינים ל${task.waitingOnIds.map((id) => getUser(id)?.name).filter(Boolean).join(', ')}`
+          : ''}
       </div>
       <div className="mt-2 text-[13px] font-semibold text-signal-blue">{action}</div>
     </Link>

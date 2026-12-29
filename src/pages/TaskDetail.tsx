@@ -214,9 +214,14 @@ export function TaskDetail() {
               <span>נוצר: {formatDateHe(task.createdAt)}</span>
               <span>
                 יעד: {task.dueDate ? formatDateHe(task.dueDate) : '—'}
-                {due
-                  ? ` (${Math.ceil((due.getTime() - nowMs) / 86400000)} ימים)`
-                  : ''}
+                {due ? (
+                  <>
+                    {' '}
+                    <bdi>
+                      {Math.ceil((due.getTime() - nowMs) / 86400000)} ימים
+                    </bdi>
+                  </>
+                ) : null}
               </span>
             </div>
           </div>
@@ -459,7 +464,7 @@ export function TaskDetail() {
                 id="task-reply"
                 value={body}
                 onChange={(e) => setBody(e.target.value)}
-                placeholder="כתבו עדכון לשיתוף עם המולקולה…"
+                placeholder="כתבו עדכון לשיתוף עם נציג המשרד…"
                 aria-label="תגובה חדשה"
               />
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -481,6 +486,17 @@ export function TaskDetail() {
             </div>
 
             <ul className="space-y-3">
+              <li className="rounded-lg border border-hairline bg-cloud px-3 py-2 text-[13px]">
+                נוצרה המשימה · {formatDateHe(task.createdAt)}
+              </li>
+              {task.waitingOnIds.length > 0 && (
+                <li className="rounded-lg border border-hairline bg-cloud px-3 py-2 text-[13px]">
+                  הועברה למענה של{' '}
+                  {task.waitingOnIds.map((id) => getUser(id)?.name).filter(Boolean).join(', ')}
+                  {' · '}
+                  {formatDateHe(task.createdAt)}
+                </li>
+              )}
               {visibleMessages.map((m) => {
                 const author = getUser(m.authorId)
                 return (
@@ -551,7 +567,7 @@ export function TaskDetail() {
                 { label: 'מת״ם', user: owner },
                 { label: 'יוצר', user: creator },
                 ...participants.map((p) => ({
-                  label: p!.org ?? 'מולקולה',
+                  label: p!.org ?? 'נציג משרד',
                   user: p,
                 })),
               ].map((row, idx) => (

@@ -173,7 +173,7 @@ export function Knowledge() {
               <ul className="space-y-1.5 text-ink-navy">
                 <li>✓ הארכת תקופת סבסוד ל־6 חודשים במקרים מאושרים</li>
                 <li>✓ מסלול מואץ לוועדת חריגים דיור</li>
-                <li>✓ דרישת תיעוד מקוצר מול מולקולת הדיור</li>
+                <li>✓ דרישת תיעוד מקוצר מול נציג משרד הדיור</li>
               </ul>
             </div>
             <p className="mt-4 text-[13px] text-slate-gray">

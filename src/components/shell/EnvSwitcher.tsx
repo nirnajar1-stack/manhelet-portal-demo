@@ -7,7 +7,7 @@ type EnvId = 'matam' | 'molecule' | 'family'
 
 const ENV_OPTIONS: { id: EnvId; label: string }[] = [
   { id: 'matam', label: 'מת״מים ומנהלי תיק' },
-  { id: 'molecule', label: 'מרחב מולקולות' },
+  { id: 'molecule', label: 'מרחב נציגי משרדים' },
   { id: 'family', label: 'תצוגת שירות למשפחות' },
 ]
 

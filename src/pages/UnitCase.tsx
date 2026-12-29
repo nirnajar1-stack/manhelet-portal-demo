@@ -141,9 +141,6 @@ export function UnitCase() {
           <p className="mt-1 text-[13px] text-slate-gray">
             מת״ם אחראי: {getUser(unit.matamId)?.name ?? 'לא צוין'}
           </p>
-          <p className="mt-1 text-[13px] text-slate-gray">
-            שיוך מלווה ליחידה ממתין להכרעה 07.
-          </p>
         </div>
         <div className="flex flex-wrap gap-2">
           {canCreateTask(currentUser) && (

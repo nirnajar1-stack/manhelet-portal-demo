@@ -16,7 +16,10 @@ export function groupMatamHome(
   const open = tasks.filter((task) => !isTerminalTask(task))
   const replies = open.filter((task) => showsNewReply(task, seenReplyIds))
   const waiting = open.filter(
-    (task) => task.waitingOnIds.length > 0 && !task.waitingOnIds.includes(userId),
+    (task) =>
+      task.waitingOnIds.length > 0 &&
+      !task.waitingOnIds.includes(userId) &&
+      !replies.some((item) => item.id === task.id),
   )
   const treatment = open.filter(
     (task) =>

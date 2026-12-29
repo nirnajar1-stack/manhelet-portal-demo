@@ -43,6 +43,20 @@ describe('home queues', () => {
       new Set(),
     )
     expect(groups.waiting.map((item) => item.id)).toEqual(['wait'])
+    const overlapping = groupMatamHome(
+      [
+        task({
+          id: 'both',
+          hasNewReply: true,
+          waitingOnIds: ['u-dana'],
+          status: 'waiting',
+        }),
+      ],
+      'u-nir',
+      new Set(),
+    )
+    expect(overlapping.replies.map((item) => item.id)).toEqual(['both'])
+    expect(overlapping.waiting).toHaveLength(0)
     expect(groups.replies.map((item) => item.id)).toEqual(['reply'])
     expect(groups.treatment).toHaveLength(0)
   })
