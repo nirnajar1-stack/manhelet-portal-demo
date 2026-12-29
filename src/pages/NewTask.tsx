@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ActivityAffiliationControl } from '@/components/rehab/ActivityAffiliationControl'
 import { RehabStageSelector } from '@/components/rehab/RehabStageSelector'
-import { AssumptionBanner } from '@/components/ui/assumption'
 import { Button } from '@/components/ui/button'
 import { Input, Textarea } from '@/components/ui/input'
 import { Panel } from '@/components/ui/card'
@@ -49,7 +48,7 @@ export function NewTask() {
   const [memberId, setMemberId] = useState(presetMember)
   const [description, setDescription] = useState(
     fromObs
-      ? `נוצרה מתצפית ${fromObs} — יש להשלים פרטי ביצוע.`
+      ? 'המשך טיפול בעקבות תצפית בשלב השיקום.'
       : '',
   )
   const [domain, setDomain] = useState(
@@ -168,15 +167,11 @@ export function NewTask() {
         <h1 className="text-[28px] font-bold">פתיחת משימה</h1>
         <p className="mt-1 text-[14px] text-slate-gray">
           {fromUnitCase
-            ? 'יחידת הטיפול מולאה אוטומטית מתוך התיק.'
-            : 'ממסך כללי — בחרו יחידת טיפול ידנית (אין בחירה אוטומטית).'}
-          {presetStage ? ' · שלב שיקום מולא מראש.' : ''}
+            ? 'פרטי השיוך מולאו מתוך התיק.'
+            : 'מה צריך לעשות, עבור מי ועד מתי.'}
+          {presetStage ? '' : ''}
         </p>
       </div>
-
-      <AssumptionBanner>
-        שיוך שיקום מחויב למופע שלב אישי של בן המשפחה שנבחר — נאכף בצד השרת (stub).
-      </AssumptionBanner>
 
       <Panel>
         <form className="space-y-4" onSubmit={(e) => void onSubmit(e)}>
@@ -184,7 +179,7 @@ export function NewTask() {
             <Input
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="מה צריך לטפל?"
+              placeholder="במה צריך לטפל?"
             />
           </Field>
 
@@ -352,7 +347,7 @@ function Field({
       <span className="text-[13px] font-semibold text-ink-navy">
         {label}
         {required && (
-          <span className="ms-1 text-danger" title="חובה — הנחה לאימות">
+          <span className="ms-1 text-danger" title="חובה">
             *
           </span>
         )}

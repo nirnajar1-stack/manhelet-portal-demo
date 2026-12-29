@@ -50,17 +50,7 @@
   --text-body-lg: 17px;
   --text-subheading: 17px;
   --text-heading-sm: 20px;
-  --text-page-title: 28px;
-
-  --spacing-4: 4px;
-  --spacing-8: 8px;
-  --spacing-12: 12px;
-  --spacing-16: 16px;
-  --spacing-24: 24px;
-  --spacing-32: 32px;
-  --spacing-40: 40px;
-  --spacing-48: 48px;
-  --spacing-64: 64px;
+  --text-page-title: 26px;
 
   /* Product radii ~10–12 */
   --radius-sm: 8px;
@@ -241,16 +231,11 @@
   .page-stack {
     display: flex;
     flex-direction: column;
-    gap: 1.5rem;
-  }
-  @media (min-width: 640px) {
-    .page-stack {
-      gap: 1.75rem;
-    }
+    gap: 1rem;
   }
   @media (min-width: 1024px) {
     .page-stack {
-      gap: 2rem;
+      gap: 1.25rem;
     }
   }
   .page-title {

@@ -1,3 +1,4 @@
+import { dateOf, stamp } from '@/lib/demo-clock'
 import type {
   ActivityAffiliation,
   RehabGoalTemplate,
@@ -14,6 +15,7 @@ import type {
   ObservationKind,
   ObservationVisibility,
 } from '@/types/rehab-workflow'
+import { goalMgmtLabelHe, stageStatusLabelHe } from '@/types/rehab-workflow'
 import { units } from '@/data/mock'
 import { createInitialRehabWorkflowSeed } from '@/data/rehab-workflow-seed'
 
@@ -48,7 +50,7 @@ export function resetRehabWorkflowStore() {
 }
 
 function nowIso() {
-  return new Date().toISOString()
+  return stamp()
 }
 
 function uid(prefix: string) {
@@ -63,6 +65,21 @@ export function assertCanWriteMember(actor: RehabWorkflowActor, memberId: string
   if (!actor.writableMemberIds.includes(memberId)) {
     throw new RehabWorkflowError('אין הרשאה לכתוב עבור בן משפחה זה', 'permission')
   }
+}
+
+/** Government representatives see only observations already marked shared or externally allowed. */
+export function canViewObservation(
+  actor: RehabWorkflowActor,
+  observation: { visibility: ObservationVisibility },
+) {
+  if (actor.role === 'matam' || actor.role === 'companion') return true
+  if (actor.role === 'gov') {
+    return (
+      observation.visibility === 'shared' ||
+      observation.visibility === 'external_allowed'
+    )
+  }
+  return false
 }
 
 export function canWriteRehabMember(actor: RehabWorkflowActor, memberId: string) {
@@ -208,7 +225,7 @@ export function openPersonalGoal(input: {
     mgmtStatus: 'active',
     ownerActorId: input.actor.id,
     ownerNameHe: input.ownerNameHe ?? input.actor.nameHe,
-    startDate: input.startDate ?? ts.slice(0, 10),
+    startDate: input.startDate ?? dateOf(new Date(ts)),
     targetDate: input.targetDate,
     notesHe: input.notesHe,
     cycleNumber: cycle,
@@ -291,7 +308,7 @@ export function updateStageStatus(input: {
             status: input.toStatus,
             startDate:
               input.toStatus === 'in_progress' && !s.startDate
-                ? ts.slice(0, 10)
+                ? dateOf(new Date(ts))
                 : s.startDate,
             completedAt:
               input.toStatus === 'completed' ? ts : s.completedAt,
@@ -581,7 +598,7 @@ export function createRehabVisit(input: {
     portalUnitId: input.portalUnitId,
     activityAffiliation: input.activityAffiliation,
     rehabPrimaryStageId: input.rehabPrimaryStageId,
-    visitDate: input.visitDate ?? nowIso().slice(0, 10),
+    visitDate: input.visitDate ?? dateOf(),
     visitTypeHe: input.visitTypeHe ?? 'ביקור בית',
     status: input.status ?? 'completed',
     summaryHe: input.summaryHe,
@@ -725,7 +742,14 @@ export function createBankTemplate(input: {
   return tmpl
 }
 
-export function buildTimeline(goalId: string) {
+const clip = (text: string) => (text.length > 90 ? `${text.slice(0, 90).trimEnd()}…` : text)
+
+/** Pass the viewer's visible tasks so hidden tasks stay out of the timeline. */
+export function buildTimeline(
+  goalId: string,
+  actor?: RehabWorkflowActor,
+  visibleTasks?: { id: string; title: string; createdAt: string }[],
+) {
   const stages = getStagesForGoal(goalId)
   const stageIds = new Set(stages.map((s) => s.id))
   const events: Array<{
@@ -735,6 +759,7 @@ export function buildTimeline(goalId: string) {
     titleHe: string
     actorNameHe?: string
     personalStageId?: string
+    href?: string
   }> = []
 
   for (const e of state.goalEvents.filter((x) => x.personalGoalId === goalId)) {
@@ -742,7 +767,7 @@ export function buildTimeline(goalId: string) {
       id: e.id,
       occurredAt: e.occurredAt,
       kind: 'goal_status',
-      titleHe: `סטטוס מטרה → ${e.toStatus}`,
+      titleHe: e.reasonHe ?? `המטרה ${goalMgmtLabelHe[e.toStatus]}`,
       actorNameHe: e.actorNameHe,
     })
   }
@@ -752,17 +777,21 @@ export function buildTimeline(goalId: string) {
       id: e.id,
       occurredAt: e.occurredAt,
       kind: 'stage_status',
-      titleHe: `${st?.nameHe ?? 'שלב'}: ${e.toStatus}`,
+      titleHe: `${st?.nameHe ?? 'שלב'}: ${stageStatusLabelHe[e.toStatus]}`,
       actorNameHe: e.actorNameHe,
       personalStageId: e.personalStageId,
     })
   }
-  for (const o of state.observations.filter((x) => stageIds.has(x.personalStageId))) {
+  for (const o of state.observations.filter(
+    (x) =>
+      stageIds.has(x.personalStageId) &&
+      (!actor || canViewObservation(actor, x)),
+  )) {
     events.push({
       id: o.id,
       occurredAt: o.observedAt,
       kind: 'observation',
-      titleHe: `תצפית: ${o.bodyHe.slice(0, 60)}`,
+      titleHe: `תצפית: ${clip(o.bodyHe)}`,
       actorNameHe: o.authorNameHe,
       personalStageId: o.personalStageId,
     })
@@ -770,22 +799,26 @@ export function buildTimeline(goalId: string) {
   for (const c of state.comments) {
     const o = state.observations.find((x) => x.id === c.observationId)
     if (!o || !stageIds.has(o.personalStageId)) continue
+    if (actor && !canViewObservation(actor, o)) continue
     events.push({
       id: c.id,
       occurredAt: c.createdAt,
       kind: 'comment',
-      titleHe: `תגובה: ${c.bodyHe.slice(0, 60)}`,
+      titleHe: `תגובה: ${clip(c.bodyHe)}`,
       actorNameHe: c.authorNameHe,
       personalStageId: o.personalStageId,
     })
   }
   for (const [taskId, meta] of Object.entries(state.taskRehab)) {
+    const task = visibleTasks?.find((t) => t.id === taskId)
+    if (visibleTasks && !task) continue
     if (meta.rehabPrimaryStageId && stageIds.has(meta.rehabPrimaryStageId)) {
       events.push({
         id: `task-${taskId}`,
-        occurredAt: nowIso(),
+        occurredAt: task?.createdAt ?? getGoal(goalId)?.createdAt ?? nowIso(),
         kind: 'task',
-        titleHe: `משימה מקושרת (${taskId})`,
+        titleHe: task ? `נפתחה משימה: ${task.title}` : 'נפתחה משימה מקושרת',
+        href: `/tasks/${taskId}`,
         personalStageId: meta.rehabPrimaryStageId,
       })
     }
@@ -796,14 +829,15 @@ export function buildTimeline(goalId: string) {
         id: v.id,
         occurredAt: v.createdAt,
         kind: 'visit',
-        titleHe: `ביקור: ${v.summaryHe?.slice(0, 60) ?? v.visitTypeHe}`,
+        titleHe: `${v.status === 'planned' ? 'נקבע ביקור' : 'ביקור'}: ${clip(v.summaryHe ?? v.visitTypeHe)}`,
+        href: `/units/${v.portalUnitId}/visits/${v.id}`,
         actorNameHe: v.performedByNameHe,
         personalStageId: v.rehabPrimaryStageId,
       })
     }
   }
 
-  return events.sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
+  return events.sort((a, b) => new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime())
 }
 
 function memberIdsForUnits(unitIds: string[]) {

@@ -1,191 +1,155 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, Navigate } from 'react-router-dom'
-import { TaskList } from '@/components/tasks/TaskList'
-import { AssumptionBanner } from '@/components/ui/assumption'
-import { Badge } from '@/components/ui/badge'
-import { Panel } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Columns, Empty, MoreLink, PageHeader, Section, WorkRow } from '@/components/work/WorkUi'
+import { getMember, getUnit, getUser } from '@/data/mock'
 import { visibleTasks, visibleUnits } from '@/lib/access'
-import { cn, formatRelativeHe } from '@/lib/utils'
+import { groupGovHome } from '@/lib/home-queues'
+import { compareTasks, isTerminalTask, taskMatchesQuery } from '@/lib/task-queue'
+import { formatRelativeHe } from '@/lib/utils'
+import { countHe, latestMessage, overdueCount, timeOf, useTaskMessages } from '@/lib/work-view'
 import { useApp } from '@/state/AppContext'
+import type { Task } from '@/types'
 
-type Mode = 'ops' | 'coord'
+const byDue = (tasks: Task[]) => [...tasks].sort((a, b) => compareTasks(a, b, 'due', 'asc'))
 
 export function MoleculeHome() {
   const { currentUser, tasks, refreshTasks } = useApp()
-  const [mode, setMode] = useState<Mode>('ops')
+  const [query, setQuery] = useState('')
+  const [unitId, setUnitId] = useState('all')
 
   useEffect(() => {
     void refreshTasks()
   }, [refreshTasks])
 
-  const myTasks = useMemo(
-    () => visibleTasks(currentUser, tasks),
-    [tasks, currentUser],
-  )
+  const myTasks = useMemo(() => visibleTasks(currentUser, tasks), [tasks, currentUser])
+  const units = useMemo(() => visibleUnits(currentUser), [currentUser])
+  const messages = useTaskMessages(myTasks, currentUser.id)
 
-  const relatedUnits = useMemo(
-    () => visibleUnits(currentUser),
-    [currentUser],
-  )
+  if (currentUser.role === 'family') return <Navigate to="/families" replace />
+  if (currentUser.role !== 'molecule') return <Navigate to="/" replace />
 
-  if (currentUser.role === 'family') {
-    return <Navigate to="/families" replace />
-  }
-  if (currentUser.role !== 'molecule') {
-    return <Navigate to="/" replace />
-  }
-
-  const waitingOnMe = myTasks.filter((t) =>
-    t.waitingOnIds.includes(currentUser.id),
+  const filtered = myTasks.filter(
+    (task) =>
+      (unitId === 'all' || task.unitId === unitId) &&
+      taskMatchesQuery(task, query, {
+        unit: getUnit(task.unitId)?.familyName,
+        member: getMember(task.unitId, task.memberId)?.name,
+      }),
   )
-  const open = myTasks.filter(
-    (t) => t.status !== 'done' && t.status !== 'closed',
-  )
-  const blockers = myTasks.filter(
-    (t) => t.needsAttention || t.status === 'waiting',
-  )
+  const filtering = unitId !== 'all' || query.trim() !== ''
+  const groups = groupGovHome(filtered, currentUser.id)
+  const answered = (task: Task) => latestMessage(messages, task.id)?.authorId === currentUser.id
+  const toAnswer = byDue(groups.waitingOnMe.filter((t) => !answered(t)))
+  const replied = byDue(groups.waitingOnMe.filter(answered))
+  const others = byDue([...groups.waitingOnOthers, ...groups.involved])
+  const late = overdueCount(toAnswer)
+  const done = filtered.filter(isTerminalTask).sort((a, b) => timeOf(b.updatedAt) - timeOf(a.updatedAt)).slice(0, 3)
 
   return (
     <div className="page-stack">
-      <div>
-        <h1 className="page-title">סביבת מולקולה</h1>
-        <p className="page-lede">
-          שלום {currentUser.name.split(' ')[0]} · {currentUser.org} — טיפול שוטף
-          ותכלול באותה סביבה.
-        </p>
-      </div>
-
-      <AssumptionBanner className="hidden sm:flex">
-        מולקולה אינה משנה סטטוס ואינה סוגרת משימות; אין גישה להודעות פנימיות גם
-        בתצוגת «הכול».
-      </AssumptionBanner>
-
-      <div
-        className="inline-flex w-full rounded-md border border-hairline bg-paper p-1 sm:w-auto"
-        role="tablist"
-        aria-label="מצב עבודה"
-      >
-        {(
-          [
-            { id: 'ops', label: 'טיפול שוטף' },
-            { id: 'coord', label: 'תכלול ומעקב' },
-          ] as const
-        ).map((m) => (
-          <button
-            key={m.id}
-            type="button"
-            role="tab"
-            aria-selected={mode === m.id}
-            onClick={() => setMode(m.id)}
-            className={cn(
-              'min-h-11 flex-1 rounded-[8px] px-4 py-2 text-[14px] font-semibold sm:min-h-0 sm:flex-none',
-              mode === m.id
-                ? 'bg-dusk-blue text-ink-navy'
-                : 'text-slate-gray hover:bg-soft-cyan',
-            )}
-          >
-            {m.label}
-          </button>
-        ))}
-      </div>
-
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3">
-        <Metric label="ממתינות לי" value={waitingOnMe.length} />
-        <Metric label="פתוחות אצלי" value={open.length} />
-        <Metric label="יחידות קשורות" value={relatedUnits.length} />
-      </div>
-
-      {mode === 'ops' ? (
-        <Panel className="!p-0 overflow-hidden">
-          <div className="border-b border-hairline px-4 py-4 sm:px-6">
-            <h2 className="text-[20px] font-semibold">משימות לטיפול</h2>
-            <p className="mt-1 text-[13px] text-slate-gray">
-              רכיבים משותפים עם מת״ם · ללא פעולות סטטוס · לפי שיוך יחידות
-            </p>
-          </div>
-          <TaskList
-            tasks={waitingOnMe.length ? waitingOnMe : open.slice(0, 8)}
-            empty="אין משימות שממתינות למענה שלך כרגע"
-          />
-          <div className="border-t border-hairline px-4 py-3">
-            <Link
-              to="/tasks"
-              className="text-[14px] font-semibold text-signal-blue hover:underline"
-            >
-              לכל המשימות
-            </Link>
-          </div>
-        </Panel>
-      ) : (
-        <div className="grid gap-4 lg:grid-cols-2">
-          <Panel className="!p-0 overflow-hidden">
-            <div className="border-b border-hairline px-4 py-4">
-              <h2 className="text-[18px] font-semibold">חסמים ומעקב</h2>
-            </div>
-            <ul className="divide-y divide-hairline">
-              {blockers.map((t) => (
-                <li key={t.id}>
-                  <Link
-                    to={`/tasks/${t.id}`}
-                    className="block px-4 py-3 hover:bg-pebble/70"
-                  >
-                    <div className="flex flex-wrap gap-2">
-                      <Badge tone="muted">{t.number}</Badge>
-                      <Badge tone="warning">{t.domain}</Badge>
-                      {t.needsAttention && (
-                        <Badge tone="danger">דורש טיפול</Badge>
-                      )}
-                    </div>
-                    <div className="mt-1 font-semibold">{t.title}</div>
-                    <div className="text-[12px] text-mist-gray">
-                      {formatRelativeHe(t.updatedAt)}
-                    </div>
-                  </Link>
-                </li>
+      <PageHeader
+        title="היום"
+        lede={
+          <>
+            {currentUser.org} · {countHe(toAnswer.length, 'משימה אחת ממתינה', 'משימות ממתינות')} למענה שלך
+            {late > 0 && <span className="whitespace-nowrap font-semibold text-danger"> · {late} באיחור</span>}
+          </>
+        }
+        actions={
+          <>
+            <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="חיפוש במשימות" aria-label="חיפוש במשימות" className="min-w-0 flex-1 bg-paper sm:w-48" />
+            <select className="h-10 rounded-[10px] border border-hairline bg-paper px-2 text-[14px]" value={unitId} onChange={(e) => setUnitId(e.target.value)} aria-label="סינון לפי משפחה">
+              <option value="all">כל המשפחות</option>
+              {units.map((unit) => (
+                <option key={unit.id} value={unit.id}>משפחת {unit.familyName}</option>
               ))}
-              {blockers.length === 0 && (
-                <li className="px-4 py-8 text-center text-[14px] text-slate-gray">
-                  אין חסמים פתוחים
-                </li>
-              )}
-            </ul>
-          </Panel>
-
-          <Panel className="!p-0 overflow-hidden">
-            <div className="border-b border-hairline px-4 py-4">
-              <h2 className="text-[18px] font-semibold">יחידות במעקב</h2>
-            </div>
-            <ul className="divide-y divide-hairline">
-              {relatedUnits.map((u) => (
-                <li key={u.id}>
-                  <Link
-                    to={`/units/${u.id}`}
-                    className="flex items-center justify-between px-4 py-3 hover:bg-pebble/70"
-                  >
-                    <span className="font-semibold">משפחת {u.familyName}</span>
-                    <span className="text-[12px] text-slate-gray">
-                      {u.openTasks} פתוחות
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </Panel>
-        </div>
+            </select>
+          </>
+        }
+      />
+      {filtering && (
+        <button type="button" className="self-start text-[13px] font-semibold text-signal-blue hover:underline" onClick={() => { setQuery(''); setUnitId('all') }}>
+          ניקוי הסינון
+        </button>
       )}
-    </div>
-  )
-}
 
-function Metric({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="rounded-lg border border-hairline bg-paper px-3 py-3 sm:px-4 sm:py-4">
-      <div className="text-[22px] font-bold tabular-nums text-ink-navy sm:text-[28px]">
-        {value}
-      </div>
-      <div className="text-[12px] font-medium text-slate-gray sm:text-[14px]">
-        {label}
-      </div>
+      <Columns
+        main={
+          <>
+            <Section title="ממתינות למענה שלי" count={toAnswer.length} hint="לפי סדר תאריכי היעד">
+              {toAnswer.length === 0 ? (
+                <Empty>{filtering ? 'אין משימות שתואמות לסינון' : 'השבת על כל המשימות שהופנו אליך'}</Empty>
+              ) : (
+                toAnswer.map((task) => {
+                  const last = latestMessage(messages, task.id)
+                  const asker = getUser(last?.authorId ?? task.ownerId)?.name
+                  return (
+                    <WorkRow
+                      key={task.id}
+                      task={task}
+                      hideHolder
+                      href={`/tasks/${task.id}#task-reply`}
+                      action="מענה"
+                      detail={
+                        <>
+                          <p>{task.description}</p>
+                          <p className="mt-1 text-[13px] text-slate-gray">
+                            {last ? (
+                              <>
+                                <span className="font-medium text-ink-navy">{asker}:</span> {last.body} · {formatRelativeHe(last.createdAt)}
+                              </>
+                            ) : (
+                              `נשלחה על ידי ${asker}`
+                            )}
+                          </p>
+                        </>
+                      }
+                    />
+                  )
+                })
+              )}
+            </Section>
+
+            <Section title="השבתי, והמשימה עדיין פתוחה" count={replied.length} hint="התגובה שלך היא האחרונה בשיחה. המת״ם מחליט על המשך הטיפול ועל סגירה." pending="כל תגובה מעבירה לכאן את המשימה, בלי הבחנה בין עדכון, מענה מקצועי וסיום חלק.">
+              {replied.length === 0 ? (
+                <Empty>כאן יופיעו משימות שהשבת עליהן</Empty>
+              ) : (
+                replied.map((task) => <WorkRow key={task.id} task={task} hideHolder message={latestMessage(messages, task.id)} action="הוספת עדכון" />)
+              )}
+            </Section>
+
+            <Section title="משימות נוספות בהשתתפותי" count={others.length} hint="הטיפול כרגע אצל גורם אחר">
+              {others.length === 0 ? (
+                <Empty>אין משימות נוספות</Empty>
+              ) : (
+                others.map((task) => <WorkRow key={task.id} task={task} message={latestMessage(messages, task.id)} />)
+              )}
+            </Section>
+          </>
+        }
+        side={
+          <>
+            <Section title="משפחות בשיוך שלי" pending="שיוך נציג למשפחות וגישה לתיק">
+              {units.map((unit) => {
+                const pending = groupGovHome(myTasks.filter((t) => t.unitId === unit.id), currentUser.id).waitingOnMe.filter((t) => !answered(t)).length
+                return (
+                  <Link key={unit.id} to={`/units/${unit.id}`} className="flex items-center justify-between gap-2 px-4 py-3 hover:bg-soft-cyan sm:px-5">
+                    <span>
+                      <span className="block text-[14px] font-semibold">משפחת {unit.familyName}</span>
+                      <span className="text-[12px] text-slate-gray">מת״ם: {getUser(unit.matamId)?.name}</span>
+                    </span>
+                    {pending > 0 && <span className="text-[12px] font-semibold text-ink-navy">{pending} למענה</span>}
+                  </Link>
+                )
+              })}
+            </Section>
+            <Section title="הושלמו לאחרונה" action={<MoreLink to="/tasks?view=done">הכול</MoreLink>}>
+              {done.length === 0 ? <Empty>אין משימות שהושלמו</Empty> : done.map((task) => <WorkRow key={task.id} task={task} />)}
+            </Section>
+          </>
+        }
+      />
     </div>
   )
 }

@@ -6,15 +6,21 @@ import { FamiliesCompanion } from '@/pages/families/FamiliesCompanion'
 import { FamiliesHome } from '@/pages/families/FamiliesHome'
 import { FamiliesPrograms } from '@/pages/families/FamiliesPrograms'
 import { FamiliesRequests } from '@/pages/families/FamiliesRequests'
+import { CaseloadVisits } from '@/pages/CaseloadVisits'
+import { FollowUp } from '@/pages/FollowUp'
 import { Knowledge } from '@/pages/Knowledge'
 import { MatamHome } from '@/pages/MatamHome'
 import { MoleculeHome } from '@/pages/MoleculeHome'
 import { NewTask } from '@/pages/NewTask'
+import { PersonFile } from '@/pages/PersonFile'
+import { SearchResults } from '@/pages/SearchResults'
 import { OrgHome } from '@/pages/OrgHome'
 import { Programs } from '@/pages/Programs'
 import { TaskCenter } from '@/pages/TaskCenter'
 import { TaskDetail } from '@/pages/TaskDetail'
 import { UnitCase } from '@/pages/UnitCase'
+import { VisitCreate } from '@/pages/VisitCreate'
+import { VisitDetail } from '@/pages/VisitDetail'
 import { UnitsList } from '@/pages/UnitsList'
 import { RehabGoalBank } from '@/pages/RehabGoalBank'
 import { RehabGoalDetail } from '@/pages/RehabGoalDetail'
@@ -77,6 +83,12 @@ function Bootstrap() {
         <Route path="tasks/:taskId" element={<TaskDetail />} />
         <Route path="units" element={<UnitsList />} />
         <Route path="units/:unitId" element={<UnitCase />} />
+        <Route path="units/:unitId/people/:memberId" element={<PersonFile />} />
+        <Route path="units/:unitId/visits/:visitId" element={<VisitDetail />} />
+        <Route path="search" element={<SearchResults />} />
+        <Route path="follow-up" element={<FollowUp />} />
+        <Route path="visits" element={<CaseloadVisits />} />
+        <Route path="visits/new" element={<VisitCreate />} />
         <Route path="knowledge" element={<Knowledge />} />
         <Route path="programs" element={<Programs />} />
         <Route path="org" element={<OrgHome />} />

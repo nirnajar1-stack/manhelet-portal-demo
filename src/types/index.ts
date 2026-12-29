@@ -95,6 +95,9 @@ export interface Visit {
   participantMemberIds?: string[]
   visitTypeHe?: string
   status?: 'planned' | 'completed' | 'cancelled' | 'no_show'
+  timeHe?: string
+  modeHe?: string
+  followUpHe?: string
 }
 
 export interface RehabNote {
@@ -165,10 +168,12 @@ export interface ProgramItem {
   amountLabel?: string
   note?: string
   unitStatuses?: {
+    unitId?: string
     familyName: string
     status: 'interested' | 'hesitant' | 'declined'
   }[]
   participants?: {
+    memberId?: string
     name: string
     status?: string
     action?: string

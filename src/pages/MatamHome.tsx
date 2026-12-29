@@ -1,532 +1,156 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import {
-  AlertTriangle,
-  CalendarDays,
-  ChevronLeft,
-  ClipboardPlus,
-  FileText,
-  MessageSquare,
-  Phone,
-} from 'lucide-react'
-import { TaskList } from '@/components/tasks/TaskList'
-import { AssumptionBanner } from '@/components/ui/assumption'
-import { Badge } from '@/components/ui/badge'
+import { useEffect, useMemo } from 'react'
+import { Link } from 'react-router-dom'
+import { CalendarPlus, ClipboardPlus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Panel } from '@/components/ui/card'
-import { getUnit, orgNews } from '@/data/mock'
-import {
-  LIVING_GOAL_ID,
-  LIVING_UNIT_ID,
-  livingStoryBlurbHe,
-} from '@/data/living-demo'
-import { canViewUnit, matamCaseloadTasks, visibleUnits } from '@/lib/access'
-import { greetingHe, cn, formatRelativeHe } from '@/lib/utils'
+import { ActivityFeed, Columns, Empty, MoreLink, PageHeader, Section, VisitRow, WorkRow, Pending } from '@/components/work/WorkUi'
+import { matamCaseloadTasks, visibleUnits } from '@/lib/access'
+import { groupMatamHome } from '@/lib/home-queues'
+import { isTerminalTask, needsTreatment, todayIso } from '@/lib/task-queue'
+import { buildActivity, byUrgency, countHe, daysFromToday, latestMessage, overdueCount, splitVisits, useTaskMessages, useVisits } from '@/lib/work-view'
 import { useApp } from '@/state/AppContext'
-import type { Task, TreatmentUnit } from '@/types'
-
-type HomeTab = 'attention' | 'open' | 'waiting' | 'recent' | 'all'
-type MetricFilter = 'open' | 'overdue' | 'updates' | null
-
-function isOverdue(task: Task) {
-  if (!task.dueDate) return false
-  if (task.status === 'done' || task.status === 'closed') return false
-  return task.dueDate < new Date().toISOString().slice(0, 10)
-}
-
-function requiresAttention(task: Task) {
-  return task.needsAttention || task.hasNewReply || isOverdue(task)
-}
-
-function WaitingUnits({ units }: { units: TreatmentUnit[] }) {
-  if (units.length === 0) return null
-  return (
-    <div className="rounded-xl border border-hairline bg-danger-soft/50 p-4 sm:p-5">
-      <div className="mb-2.5 flex items-center gap-2">
-        <AlertTriangle className="h-3.5 w-3.5 text-danger" aria-hidden />
-        <h2 className="text-[13px] font-semibold text-ink-navy">
-          יחידות הממתינות לך
-        </h2>
-      </div>
-      <ul className="space-y-2.5">
-        {units.map((u) => (
-          <li key={u.id} className="min-w-0">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[13px] font-medium">
-                משפחת {u.familyName}
-              </span>
-              <Badge tone="danger">דורשת התייחסות</Badge>
-            </div>
-            <p className="mt-0.5 text-[12px] text-slate-gray">
-              {u.overdueTasks} משימות חורגות
-            </p>
-            <Link
-              to={`/units/${u.id}`}
-              className="mt-1 inline-flex min-h-9 items-center text-[12px] font-semibold text-signal-blue hover:underline"
-            >
-              מעבר לתיק ›
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </div>
-  )
-}
-
-function RecentFamilies({ units }: { units: TreatmentUnit[] }) {
-  return (
-    <div className="rounded-xl border border-hairline bg-paper p-4 sm:p-5">
-      <h3 className="section-label mb-3.5">משפחות אחרונות</h3>
-      <ul className="space-y-1">
-        {units.map((u) => (
-          <li key={u.id}>
-            <Link
-              to={`/units/${u.id}`}
-              className="block rounded-[10px] px-2 py-2.5 hover:bg-soft-cyan sm:py-2"
-            >
-              <div className="text-[14px] font-medium sm:text-[13px]">
-                משפחת {u.familyName}
-              </div>
-              <div className="text-[12px] text-mist-gray">
-                {u.region} · {formatRelativeHe(u.lastActivityAt)}
-              </div>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </div>
-  )
-}
 
 export function MatamHome() {
-  const { currentUser, tasks, refreshTasks, searchQuery } = useApp()
-  const [tab, setTab] = useState<HomeTab>('attention')
-  const [metric, setMetric] = useState<MetricFilter>(null)
-  const navigate = useNavigate()
+  const { currentUser, tasks, refreshTasks, seenReplyIds } = useApp()
+  const seen = useMemo(() => new Set(seenReplyIds), [seenReplyIds])
 
   useEffect(() => {
     void refreshTasks()
   }, [refreshTasks])
 
-  const myTasks = useMemo(
-    () => matamCaseloadTasks(currentUser, tasks),
-    [tasks, currentUser],
-  )
+  const units = useMemo(() => visibleUnits(currentUser), [currentUser])
+  const myTasks = useMemo(() => matamCaseloadTasks(currentUser, tasks), [tasks, currentUser])
+  const messages = useTaskMessages(myTasks, currentUser.id)
+  const { visits } = useVisits(units.map((u) => u.id), currentUser.id)
 
-  const openCount = myTasks.filter(
-    (t) => t.status !== 'done' && t.status !== 'closed',
-  ).length
-  const overdueCount = myTasks.filter(isOverdue).length
-  const updatesCount = myTasks.filter((t) => t.hasNewReply).length
-  const attentionCount = myTasks.filter(requiresAttention).length
-
-  const tabs: { id: HomeTab; label: string; count?: number }[] = [
-    { id: 'attention', label: 'טיפול מיידי', count: attentionCount },
-    { id: 'open', label: 'פתוחות', count: openCount },
-    {
-      id: 'recent',
-      label: 'עודכנו לאחרונה',
-      count: updatesCount,
-    },
-    { id: 'waiting', label: 'ממתינות' },
-    { id: 'all', label: 'הכל' },
-  ]
-
-  const filtered = useMemo(() => {
-    let list = [...myTasks]
-    const q = searchQuery.trim()
-    if (q) {
-      list = list.filter(
-        (t) =>
-          t.title.includes(q) ||
-          t.number.includes(q) ||
-          t.description.includes(q),
-      )
-    }
-    if (metric === 'open') {
-      list = list.filter((t) => t.status !== 'done' && t.status !== 'closed')
-    } else if (metric === 'overdue') {
-      list = list.filter(isOverdue)
-    } else if (metric === 'updates') {
-      list = list.filter((t) => t.hasNewReply)
-    } else {
-      switch (tab) {
-        case 'attention':
-          list = list.filter(requiresAttention)
-          break
-        case 'open':
-          list = list.filter(
-            (t) => t.status === 'open' || t.status === 'in_progress',
-          )
-          break
-        case 'waiting':
-          list = list.filter((t) => t.status === 'waiting')
-          break
-        case 'recent':
-          list = list
-            .slice()
-            .sort(
-              (a, b) =>
-                new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
-            )
-          break
-        default:
-          break
-      }
-    }
-    return list.slice(0, 10)
-  }, [myTasks, tab, metric, searchQuery])
-
-  const myUnits = visibleUnits(currentUser).sort(
-    (a, b) => Number(b.needsAttention) - Number(a.needsAttention),
-  )
-  const waitingUnits = myUnits.filter((u) => u.needsAttention).slice(0, 3)
-  const recentFamilies = myUnits.slice(0, 3)
-  const nextEvent = orgNews.find((o) => o.kind === 'event')
-  const procedure = orgNews.find((o) => o.kind === 'procedure')
-  const showLivingStrip = canViewUnit(currentUser, LIVING_UNIT_ID)
-  const livingFamilyName = getUnit(LIVING_UNIT_ID)?.familyName ?? ''
-
-  const metrics = [
-    {
-      id: 'open' as const,
-      label: 'משימות פתוחות',
-      value: openCount,
-      hint: `מתוך ${myTasks.length}`,
-      emphasize: false,
-    },
-    {
-      id: 'overdue' as const,
-      label: 'חריגות SLA',
-      value: overdueCount,
-      hint: 'עיכובים בטיפול',
-      emphasize: true,
-    },
-    {
-      id: 'updates' as const,
-      label: 'עדכונים חדשים',
-      value: updatesCount,
-      hint: 'ממולקולות וגורמי מדינה',
-      emphasize: false,
-    },
-  ]
-
-  const livingStrip = showLivingStrip ? (
-    <Panel className="min-w-0 border-ink-navy/10 bg-gradient-to-l from-ink-navy/[0.03] via-paper to-gold/12 !px-4 !py-3.5 sm:!px-5 sm:!py-4">
-      <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-5">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="rehab-pulse h-2 w-2 rounded-full bg-gold" aria-hidden />
-            <h2 className="text-[15px] font-semibold text-ink-navy">
-              תיק חי · משפחת {livingFamilyName}
-            </h2>
-          </div>
-          <p className="mt-1 line-clamp-2 max-w-2xl text-[13px] leading-snug text-slate-gray">
-            {livingStoryBlurbHe}
-          </p>
-        </div>
-        <div className="flex min-w-0 flex-wrap gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            className="min-h-10"
-            onClick={() => navigate(`/units/${LIVING_UNIT_ID}?tab=rehab`)}
-          >
-            תיק השיקום
-          </Button>
-          <Button
-            size="sm"
-            className="min-h-10"
-            onClick={() => navigate(`/rehab/goals/${LIVING_GOAL_ID}`)}
-          >
-            מסע השלבים
-          </Button>
-        </div>
-      </div>
-    </Panel>
-  ) : null
-
-  const taskQueue = (
-    <Panel className="min-w-0 !p-0 overflow-hidden">
-      <div className="flex min-w-0 flex-col gap-2 border-b border-hairline px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
-        <h2 className="text-[17px] font-semibold tracking-tight text-ink-navy">
-          המשימות ביחידות שלי
-        </h2>
-        <Link
-          to="/tasks"
-          className="inline-flex min-h-10 items-center gap-1 text-[13px] font-medium text-signal-blue hover:underline sm:min-h-0"
-        >
-          למרכז המשימות
-          <ChevronLeft className="h-3.5 w-3.5" />
-        </Link>
-      </div>
-
-      {!metric && (
-        <div
-          className="flex min-w-0 gap-1.5 overflow-x-auto border-b border-hairline px-3 py-2.5 sm:gap-1 sm:px-4 sm:py-2"
-          role="tablist"
-          aria-label="סינון משימות"
-        >
-          {tabs.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              aria-selected={tab === t.id}
-              onClick={() => setTab(t.id)}
-              className={cn(
-                'filter-chip shrink-0 cursor-pointer',
-                tab === t.id ? 'filter-chip-active' : 'filter-chip-idle',
-              )}
-            >
-              {t.label}
-              {typeof t.count === 'number' ? ` (${t.count})` : null}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {metric && (
-        <div className="flex items-center justify-between border-b border-hairline px-4 py-3 sm:px-5 sm:py-2.5">
-          <span className="text-[12px] text-slate-gray">מסונן לפי מדד אישי</span>
-          <button
-            type="button"
-            className="min-h-10 cursor-pointer text-[13px] font-semibold text-signal-blue hover:underline sm:min-h-8 sm:text-[12px]"
-            onClick={() => setMetric(null)}
-          >
-            נקה סינון
-          </button>
-        </div>
-      )}
-
-      <TaskList tasks={filtered} compact showOpenAction />
-    </Panel>
-  )
-
-  const metricsBlock = (
-    <div className="min-w-0">
-      <AssumptionBanner className="mb-3 hidden sm:flex">
-        מדדים לפי יחידות טיפול באחריות המת״ם — כל המשימות ביחידות אלו, גם אם
-        האחראי הניהולי הוא משתמש אחר.
-      </AssumptionBanner>
-      <div
-        className="kpi-strip grid-cols-1 sm:grid-cols-3"
-        role="group"
-        aria-label="מדדים אישיים"
-      >
-        {metrics.map((m) => (
-          <button
-            key={m.id}
-            type="button"
-            aria-pressed={metric === m.id}
-            onClick={() => setMetric((prev) => (prev === m.id ? null : m.id))}
-            className={cn(
-              'kpi-cell cursor-pointer',
-              m.emphasize && m.value > 0 && metric !== m.id && 'bg-gold-wash/40',
-            )}
-          >
-            <span
-              className={cn(
-                'kpi-value',
-                m.emphasize && m.value > 0 && 'text-warning-text',
-              )}
-            >
-              {m.value}
-            </span>
-            <span className="kpi-label">{m.label}</span>
-            <span className="text-[12px] text-mist-gray">{m.hint}</span>
-          </button>
-        ))}
-      </div>
-    </div>
-  )
+  const groups = groupMatamHome(myTasks, currentUser.id, seen)
+  const replies = byUrgency(groups.replies)
+  const treatment = byUrgency(groups.treatment)
+  const waiting = byUrgency(groups.waiting)
+  const open = myTasks.filter((t) => !isTerminalTask(t))
+  const rest = open.length - replies.length - treatment.length - waiting.length
+  const late = overdueCount(open)
+  const attention = open.filter((t) => needsTreatment(t, { seenReplyIds: seen })).length
+  const waitingWithReply = replies.filter((t) => t.waitingOnIds.length > 0 && !t.waitingOnIds.includes(currentUser.id)).length
+  const { planned } = splitVisits(visits)
+  const doneToday = buildActivity({
+    tasks: myTasks,
+    messages,
+    visits,
+    showPerson: true,
+  }).filter((item) => {
+    if (daysFromToday(todayIso(new Date(item.at))) !== 0) return false
+    return item.kind === 'visit' || messages.some((m) => m.id === item.id && m.authorId === currentUser.id)
+  })
+  const today = new Intl.DateTimeFormat('he-IL', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(`${todayIso()}T12:00:00`))
 
   return (
-    <div className="page-stack min-w-0 motion-fade-in">
-      <div className="flex min-w-0 flex-col gap-4 sm:gap-5 lg:flex-row lg:items-end lg:justify-between">
-        <div className="min-w-0 max-w-2xl">
-          <h1 className="page-title">
-            {greetingHe()}, {currentUser.name.split(' ')[0]}
-          </h1>
-          <p className="page-lede">
-            {attentionCount > 0 ? (
-              <>
-                <span className="font-medium text-ink-navy">{attentionCount}</span>
-                {' '}משימות דורשות טיפול מתוך {openCount} פתוחות ביחידות באחריותך.
-              </>
-            ) : (
-              <>אין משימות דחופות · {openCount} פתוחות.</>
+    <div className="page-stack min-w-0">
+      <PageHeader
+        title="היום"
+        lede={
+          <>
+            {today} · {countHe(attention, 'משימה אחת דורשת', 'משימות דורשות')} התייחסות
+            {late > 0 && <span className="whitespace-nowrap font-semibold text-danger"> · {late} באיחור</span>}
+          </>
+        }
+        actions={
+          <>
+            <Button asChild>
+              <Link to="/tasks/new">
+                <ClipboardPlus className="h-4 w-4" aria-hidden />
+                משימה חדשה
+              </Link>
+            </Button>
+            <Button asChild variant="outline">
+              <Link to="/visits/new">
+                <CalendarPlus className="h-4 w-4" aria-hidden />
+                תיעוד ביקור
+              </Link>
+            </Button>
+          </>
+        }
+      />
+      <Pending>תאריך יעד שעבר מוצג כאיחור, והמשימות מחולקות לפי השדה «ממתין ל». משמעות שני השדות טרם נקבעה.</Pending>
+
+      <Columns
+        main={
+          <>
+            <Section title="תגובות חדשות" count={replies.length} hint="גורמים אחרים עדכנו במשימות שלך">
+              {replies.length === 0 ? (
+                <Empty>קראת את כל התגובות</Empty>
+              ) : (
+                replies.map((task) => (
+                  <WorkRow key={task.id} task={{ ...task, hasNewReply: false }} message={latestMessage(messages, task.id)} action="קריאה ומענה" />
+                ))
+              )}
+            </Section>
+            <Section
+              title="לטיפול שלי"
+              count={treatment.length}
+              hint="משימות דחופות, באיחור או שסומנו לטיפול"
+              action={<MoreLink to="/tasks?view=active">כל המשימות</MoreLink>}
+            >
+              {treatment.length === 0 ? (
+                <Empty>אין כרגע משימה שדורשת טיפול מיידי</Empty>
+              ) : (
+                treatment.map((task) => (
+                  <WorkRow key={task.id} task={{ ...task, hasNewReply: false }} message={latestMessage(messages, task.id)} detail={latestMessage(messages, task.id) ? undefined : task.description} action="פתיחה" />
+                ))
+              )}
+              {rest > 0 && (
+                <Link to="/tasks?view=open" className="block px-4 py-3 text-[13px] font-semibold text-signal-blue hover:bg-soft-cyan sm:px-5">
+                  {rest === 1 ? 'עוד משימה פתוחה אחת ללא דחיפות מיוחדת' : `עוד ${rest} משימות פתוחות ללא דחיפות מיוחדת`}
+                </Link>
+              )}
+            </Section>
+            {doneToday.length > 0 && (
+              <Section title="מה עדכנתי היום" count={doneToday.length}>
+                <ActivityFeed items={doneToday} limit={4} />
+              </Section>
             )}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2.5">
-          <Button
-            variant="outline"
-            size="sm"
-            className="min-h-10"
-            onClick={() => navigate('/tasks')}
-          >
-            <CalendarDays className="h-4 w-4" />
-            מרכז המשימות
-          </Button>
-          <Button
-            size="sm"
-            className="min-h-10"
-            onClick={() => navigate('/tasks/new')}
-          >
-            <ClipboardPlus className="h-4 w-4" />
-            פתיחת משימה חדשה
-          </Button>
-        </div>
-      </div>
-
-      <div className="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1fr)_288px] xl:items-start xl:gap-8">
-        <div className="flex min-w-0 flex-col gap-5">
-          {taskQueue}
-
-          <div className="xl:hidden">
-            <WaitingUnits units={waitingUnits} />
-          </div>
-
-          {livingStrip}
-          {metricsBlock}
-
-          <div className="space-y-5 xl:hidden">
-            <RecentFamilies units={recentFamilies} />
-            <div className="hidden rounded-xl border border-hairline bg-paper p-5 sm:block">
-              <h3 className="section-label mb-3">עדכונים ונהלים</h3>
-              <div className="space-y-3">
-                {nextEvent && (
-                  <div>
-                    <div className="flex items-center gap-1.5 text-[12px] font-medium text-signal-blue">
-                      <CalendarDays className="h-3 w-3" aria-hidden />
-                      {nextEvent.date}
-                    </div>
-                    <p className="mt-0.5 text-[13px] font-medium leading-snug">
-                      {nextEvent.title}
-                    </p>
-                  </div>
-                )}
-                {procedure && (
-                  <div className="flex items-start gap-2">
-                    <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-gray" aria-hidden />
-                    <div>
-                      <p className="text-[13px] font-medium">{procedure.title}</p>
-                      <p className="text-[12px] text-mist-gray">PDF · להורדה</p>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-            <div className="hidden rounded-xl border border-hairline bg-paper p-5 sm:block">
-              <h3 className="section-label mb-3">קיצורי דרך</h3>
-              <ul className="space-y-0.5">
-                {(
-                  [
-                    {
-                      label: 'תיעוד מפגש / שיחה',
-                      icon: Phone,
-                      to: '/units?intent=visit',
-                    },
-                    {
-                      label: 'פתיחת משימה ליחידה',
-                      icon: ClipboardPlus,
-                      to: '/tasks/new',
-                    },
-                    {
-                      label: 'משימות לעדכון',
-                      icon: MessageSquare,
-                      to: '/tasks',
-                    },
-                  ] as const
-                ).map((a) => (
-                  <li key={a.label}>
-                    <Link
-                      to={a.to}
-                      className="flex items-center justify-between gap-2 rounded-[10px] px-2 py-2 text-[13px] font-medium hover:bg-soft-cyan"
-                    >
-                      <span className="inline-flex items-center gap-2">
-                        <a.icon className="h-3.5 w-3.5 text-slate-gray" aria-hidden />
-                        {a.label}
+          </>
+        }
+        side={
+          <>
+            <Section title="ממתינות לגורם אחר" count={waiting.length} hint={waitingWithReply ? `ועוד ${waitingWithReply} ב«תגובות חדשות»` : undefined} action={<MoreLink to="/follow-up">למעקב</MoreLink>}>
+              {waiting.length === 0 ? (
+                <Empty>אין משימות שממתינות לגורם אחר</Empty>
+              ) : (
+                waiting.map((task) => <WorkRow key={task.id} task={task} />)
+              )}
+            </Section>
+            <Section title="ביקורים קרובים" action={<MoreLink to="/visits">כל הביקורים</MoreLink>}>
+              {planned.length === 0 ? <Empty>אין ביקורים מתוכננים</Empty> : planned.slice(0, 3).map((v) => <VisitRow key={v.id} visit={v} />)}
+            </Section>
+            <Section title="המשפחות שלי">
+              {units.map((unit) => {
+                const unitOpen = open.filter((t) => t.unitId === unit.id)
+                const unitLate = overdueCount(unitOpen)
+                return (
+                  <div key={unit.id} className="px-4 py-3 sm:px-5">
+                    <div className="flex items-center justify-between gap-2">
+                      <Link to={`/units/${unit.id}`} className="text-[14px] font-semibold hover:underline">
+                        משפחת {unit.familyName}
+                      </Link>
+                      <span className="text-[12px] text-slate-gray">
+                        {unitLate > 0 && <span className="whitespace-nowrap font-semibold text-danger">{unitLate} באיחור · </span>}
+                        {unitOpen.length} פתוחות
                       </span>
-                      <ChevronLeft className="h-3.5 w-3.5 text-mist-gray" aria-hidden />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-        </div>
-
-        <aside className="hidden min-w-0 space-y-5 xl:block">
-          <WaitingUnits units={waitingUnits} />
-          <RecentFamilies units={recentFamilies} />
-
-          <div className="rounded-xl border border-hairline bg-paper p-5">
-            <h3 className="section-label mb-3">קיצורי דרך</h3>
-            <ul className="space-y-0.5">
-              {(
-                [
-                  {
-                    label: 'תיעוד מפגש / שיחה',
-                    icon: Phone,
-                    to: '/units?intent=visit',
-                  },
-                  {
-                    label: 'פתיחת משימה ליחידה',
-                    icon: ClipboardPlus,
-                    to: '/tasks/new',
-                  },
-                  {
-                    label: 'משימות לעדכון',
-                    icon: MessageSquare,
-                    to: '/tasks',
-                  },
-                ] as const
-              ).map((a) => (
-                <li key={a.label}>
-                  <Link
-                    to={a.to}
-                    className="flex items-center justify-between gap-2 rounded-[10px] px-2 py-2 text-[13px] font-medium hover:bg-soft-cyan"
-                  >
-                    <span className="inline-flex items-center gap-2">
-                      <a.icon className="h-3.5 w-3.5 text-slate-gray" aria-hidden />
-                      {a.label}
-                    </span>
-                    <ChevronLeft className="h-3.5 w-3.5 text-mist-gray" aria-hidden />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <div className="rounded-xl border border-hairline bg-paper p-5">
-            <h3 className="section-label mb-3">עדכונים ונהלים</h3>
-            <div className="space-y-3">
-              {nextEvent && (
-                <div>
-                  <div className="flex items-center gap-1.5 text-[12px] font-medium text-signal-blue">
-                    <CalendarDays className="h-3 w-3" aria-hidden />
-                    {nextEvent.date}
+                    </div>
+                    <div className="mt-1 flex flex-wrap gap-x-4">
+                      {unit.members.map((member) => (
+                        <Link key={member.id} to={`/units/${unit.id}/people/${member.id}`} className="py-1 text-[13px] text-signal-blue hover:underline">
+                          {member.name}
+                        </Link>
+                      ))}
+                    </div>
                   </div>
-                  <p className="mt-0.5 text-[13px] font-medium leading-snug">
-                    {nextEvent.title}
-                  </p>
-                </div>
-              )}
-              {procedure && (
-                <div className="flex items-start gap-2">
-                  <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-gray" aria-hidden />
-                  <div>
-                    <p className="text-[13px] font-medium">{procedure.title}</p>
-                    <p className="text-[12px] text-mist-gray">PDF · להורדה</p>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        </aside>
-      </div>
+                )
+              })}
+            </Section>
+          </>
+        }
+      />
     </div>
   )
 }

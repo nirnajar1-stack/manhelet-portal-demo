@@ -41,13 +41,19 @@ interface AppState {
   getTask: (id: string) => Promise<Task | undefined>
   changeStatus: (taskId: string, status: TaskStatus) => Promise<void>
   toggleNeedsAttention: (taskId: string, value: boolean) => Promise<void>
-  closeTask: (taskId: string, documentation: string) => Promise<boolean>
+  closeTask: (
+    taskId: string,
+    documentation: string,
+    visibility?: ChatterVisibility,
+  ) => Promise<boolean>
   addChatter: (
     taskId: string,
     body: string,
     visibility: ChatterVisibility,
   ) => Promise<void>
   loadChatter: (taskId: string) => Promise<ChatterMessage[]>
+  seenReplyIds: string[]
+  markRepliesSeen: (taskId: string) => void
   createNewTask: Parameters<typeof createTask>[0] extends infer T
     ? (input: T) => Promise<Task>
     : never
@@ -91,6 +97,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [tasks, setTasks] = useState<Task[]>([])
   const [searchQuery, setSearchQuery] = useState('')
   const [toast, setToast] = useState<string | null>(null)
+  const [seenReplyIds, setSeenReplyIds] = useState<string[]>([])
 
   const showToast = useCallback((msg: string) => {
     setToast(msg)
@@ -98,14 +105,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const refreshTasks = useCallback(async () => {
-    setTasks(await fetchTasks())
-  }, [])
+    setTasks(await fetchTasks(currentUser.id))
+  }, [currentUser.id])
 
   const setRole = useCallback((role: UserRole) => {
     const u = users.find((x) => x.id === roleDefaultUser[role])
     if (u) {
       setCurrentUser(u)
       persistUser(u)
+      setSeenReplyIds([])
     }
   }, [])
 
@@ -114,29 +122,45 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (u) {
       setCurrentUser(u)
       persistUser(u)
+      setSeenReplyIds([])
     }
   }, [])
 
-  const getTask = useCallback(async (id: string) => fetchTask(id), [])
+  const getTask = useCallback(
+    async (id: string) => fetchTask(id, currentUser.id),
+    [currentUser.id],
+  )
+
+  const markRepliesSeen = useCallback((taskId: string) => {
+    setSeenReplyIds((ids) => (ids.includes(taskId) ? ids : [...ids, taskId]))
+  }, [])
 
   const changeStatus = useCallback(
     async (taskId: string, status: TaskStatus) => {
       if (!canChangeTaskStatus(currentUser)) {
-        showToast('למולקולה אין הרשאה לשנות סטטוס')
+        showToast('לנציג המשרד אין הרשאה לשנות סטטוס')
         return
       }
       if (status === 'done' || status === 'closed') {
         showToast('לסגירה יש להשתמש בפעולת סגירה עם תיעוד')
         return
       }
-      const current = await fetchTask(taskId)
-      if (current && (current.status === 'done' || current.status === 'closed')) {
+      const current = await fetchTask(taskId, currentUser.id)
+      if (!current) {
+        showToast('אין הרשאה למשימה')
+        return
+      }
+      if (current.status === 'done' || current.status === 'closed') {
         showToast('משימה שהושלמה או נסגרה אינה נפתחת מחדש מעדכון סטטוס')
         return
       }
-      await updateTaskStatus(taskId, status)
-      await refreshTasks()
-      showToast('הסטטוס עודכן')
+      try {
+        await updateTaskStatus(taskId, status, { actorId: currentUser.id })
+        await refreshTasks()
+        showToast('הסטטוס עודכן')
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'עדכון הסטטוס נכשל')
+      }
     },
     [currentUser, refreshTasks, showToast],
   )
@@ -144,20 +168,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const toggleNeedsAttention = useCallback(
     async (taskId: string, value: boolean) => {
       if (!canChangeTaskStatus(currentUser)) {
-        showToast('למולקולה אין הרשאה לשנות סימון טיפול')
+        showToast('לנציג המשרד אין הרשאה לשנות סימון טיפול')
         return
       }
-      await setTaskNeedsAttention(taskId, value)
-      await refreshTasks()
-      showToast(value ? 'סומן כדורש טיפול' : 'הוסר סימון דורש טיפול')
+      try {
+        await setTaskNeedsAttention(taskId, value, currentUser.id)
+        await refreshTasks()
+        showToast(value ? 'סומן כדורש טיפול' : 'הוסר סימון דורש טיפול')
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'עדכון הסימון נכשל')
+      }
     },
     [currentUser, refreshTasks, showToast],
   )
 
   const closeTask = useCallback(
-    async (taskId: string, documentation: string) => {
+    async (
+      taskId: string,
+      documentation: string,
+      visibility: ChatterVisibility = 'shared',
+    ) => {
       if (!canCloseTask(currentUser)) {
-        showToast('למולקולה אין הרשאה לסגור משימה')
+        showToast('לנציג המשרד אין הרשאה לסגור משימה')
         return false
       }
       try {
@@ -165,10 +197,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
           taskId,
           authorId: currentUser.id,
           documentation,
-          visibility: 'shared',
+          visibility,
         })
         await refreshTasks()
-        showToast('המשימה נסגרה עם תיעוד')
+        showToast('המשימה נסגרה')
         return true
       } catch (err) {
         showToast(err instanceof Error ? err.message : 'סגירה נכשלה')
@@ -181,19 +213,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const addChatter = useCallback(
     async (taskId: string, body: string, visibility: ChatterVisibility) => {
       if (visibility === 'internal' && !canPostInternalChatter(currentUser)) {
-        showToast('למולקולה אין הרשאה להודעות פנימיות')
+        showToast('לנציג המשרד אין הרשאה להודעות פנימיות')
         return
       }
-      await postChatter({
-        taskId,
-        authorId: currentUser.id,
-        body,
-        visibility,
-      })
-      await refreshTasks()
-      showToast('התגובה נשמרה (דמה)')
+      try {
+        await postChatter({
+          taskId,
+          authorId: currentUser.id,
+          body,
+          visibility,
+        })
+        markRepliesSeen(taskId)
+        await refreshTasks()
+        showToast('התגובה נשמרה')
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'שמירת התגובה נכשלה')
+      }
     },
-    [currentUser, refreshTasks, showToast],
+    [currentUser, markRepliesSeen, refreshTasks, showToast],
   )
 
   const loadChatter = useCallback(
@@ -237,6 +274,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setSearchQuery,
       toast,
       showToast,
+      seenReplyIds,
+      markRepliesSeen,
     }),
     [
       currentUser,
@@ -254,6 +293,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       searchQuery,
       toast,
       showToast,
+      seenReplyIds,
+      markRepliesSeen,
     ],
   )
 

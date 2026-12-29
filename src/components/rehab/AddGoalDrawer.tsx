@@ -1,3 +1,4 @@
+import { dateOf } from '@/lib/demo-clock'
 import { useEffect, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input, Textarea } from '@/components/ui/input'
@@ -55,7 +56,7 @@ export function AddGoalDrawer({
   const [templateId, setTemplateId] = useState('')
   const [expandedStage, setExpandedStage] = useState<string | null>(null)
   const [startDate, setStartDate] = useState(() =>
-    new Date().toISOString().slice(0, 10),
+    dateOf(),
   )
   const [targetDate, setTargetDate] = useState('')
   const [ownerName, setOwnerName] = useState(actor.nameHe)
@@ -95,7 +96,7 @@ export function AddGoalDrawer({
     setDomain('all')
     setTemplateId('')
     setExpandedStage(null)
-    setStartDate(new Date().toISOString().slice(0, 10))
+    setStartDate(dateOf())
     setTargetDate('')
     setOwnerName(actor.nameHe)
     setNotes('')
@@ -302,7 +303,7 @@ export function AddGoalDrawer({
           {step === 3 && selected && (
             <div className="space-y-3">
               <p className="text-[13px] text-slate-gray">
-                התאמה למופע האישי בלבד — בנק המטרות לא משתנה.
+                השינוי חל רק על המטרה של אדם זה.
               </p>
               <label className="block space-y-1">
                 <span className="text-[13px] font-semibold">גורם אחראי</span>
