@@ -1,3 +1,4 @@
+import { dateOf, nextId, stamp } from '@/lib/demo-clock'
 /**
  * API stubs — structure for future Salesforce / backend wiring.
  * All functions currently resolve against in-memory mock data.
@@ -120,8 +121,8 @@ export async function postChatter(
   }
   const created: ChatterMessage = {
     ...message,
-    id: `ch-${Date.now()}`,
-    createdAt: new Date().toISOString(),
+    id: `ch-${nextId()}`,
+    createdAt: stamp(),
   }
   chatterStore = [...chatterStore, created]
   tasksStore = tasksStore.map((t) =>
@@ -170,7 +171,7 @@ export async function updateTaskStatus(
                 ? false
                 : t.needsAttention,
           hasNewReply: terminal ? false : t.hasNewReply,
-          updatedAt: new Date().toISOString(),
+          updatedAt: stamp(),
           lastActivity: terminal ? 'המשימה נסגרה' : 'הסטטוס עודכן',
         }
       : t,
@@ -196,7 +197,7 @@ export async function setTaskNeedsAttention(
       ? {
           ...t,
           needsAttention,
-          updatedAt: new Date().toISOString(),
+          updatedAt: stamp(),
           lastActivity: needsAttention
             ? 'סומן כדורש טיפול'
             : 'הוסר סימון דורש טיפול',
@@ -278,7 +279,7 @@ export async function createTask(
   }
   const actor = resolveActorFromPortalUser(actorUser)
   const n = 1000 + tasksStore.length + 1
-  const now = new Date().toISOString()
+  const now = stamp()
   const taskId = `t-${n}`
 
   try {
@@ -351,7 +352,7 @@ export async function updateTaskRehabLinks(input: {
           activityAffiliation: meta.activityAffiliation,
           rehabPrimaryStageId: meta.rehabPrimaryStageId,
           rehabSecondaryStageIds: meta.secondaryStageIds,
-          updatedAt: new Date().toISOString(),
+          updatedAt: stamp(),
           lastActivity: 'עודכן שיוך שיקום',
         }
       : t,
@@ -472,7 +473,7 @@ export async function createVisit(input: {
   ) {
     throw new Error('משתתף אינו שייך ליחידת הטיפול')
   }
-  let visitId = `v-${Date.now()}`
+  let visitId = `v-${nextId()}`
   if (affiliation === 'rehab') {
     if (!input.memberId) throw new Error('ביקור שיקומי מחייב בן משפחה')
     const actor = resolveActorFromPortalUser(resolveUser(input.actorUserId))
@@ -501,7 +502,7 @@ export async function createVisit(input: {
   const created: Visit = {
     id: visitId,
     unitId: input.unitId,
-    date: input.date || new Date().toISOString().slice(0, 10),
+    date: input.date || dateOf(),
     summary: input.summary.trim(),
     visitedBy: input.visitedBy,
     memberId: input.memberId,
@@ -531,10 +532,10 @@ export async function addRehabNote(input: {
     throw new Error('בן/בת המשפחה אינו שייך ליחידת הטיפול')
   }
   const created = {
-    id: `r-${Date.now()}`,
+    id: `r-${nextId()}`,
     unitId: input.unitId,
     memberId: input.memberId,
-    date: new Date().toISOString().slice(0, 10),
+    date: dateOf(),
     title: input.title.trim(),
     note: input.note.trim(),
   }

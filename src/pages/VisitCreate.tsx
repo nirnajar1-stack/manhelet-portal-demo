@@ -1,3 +1,4 @@
+import { now as clockNow } from '@/lib/demo-clock'
 import { useMemo, useState, type ReactNode } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { ActivityAffiliationControl } from '@/components/rehab/ActivityAffiliationControl'
@@ -53,7 +54,7 @@ export function VisitCreate() {
   const unit = units.find((u) => u.id === unitId)
   const [memberId, setMemberId] = useState(originMember?.id ?? '')
   const [date, setDate] = useState(todayIso())
-  const [timeHe, setTimeHe] = useState(() => new Date().toTimeString().slice(0, 5))
+  const [timeHe, setTimeHe] = useState(() => clockNow().toTimeString().slice(0, 5))
   const [visitTypeHe, setVisitTypeHe] = useState(VISIT_TYPES[0])
   const [modeHe, setModeHe] = useState(MODES[0])
   const [participantIds, setParticipantIds] = useState<string[]>([])

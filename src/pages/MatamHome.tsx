@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { ActivityFeed, Columns, Empty, MoreLink, PageHeader, Section, VisitRow, WorkRow, Pending } from '@/components/work/WorkUi'
 import { matamCaseloadTasks, visibleUnits } from '@/lib/access'
 import { groupMatamHome } from '@/lib/home-queues'
-import { isTerminalTask, todayIso } from '@/lib/task-queue'
+import { isTerminalTask, needsTreatment, todayIso } from '@/lib/task-queue'
 import { buildActivity, byUrgency, countHe, daysFromToday, latestMessage, overdueCount, splitVisits, useTaskMessages, useVisits } from '@/lib/work-view'
 import { useApp } from '@/state/AppContext'
 
@@ -29,6 +29,8 @@ export function MatamHome() {
   const open = myTasks.filter((t) => !isTerminalTask(t))
   const rest = open.length - replies.length - treatment.length - waiting.length
   const late = overdueCount(open)
+  const attention = open.filter((t) => needsTreatment(t, { seenReplyIds: seen })).length
+  const waitingWithReply = replies.filter((t) => t.waitingOnIds.length > 0 && !t.waitingOnIds.includes(currentUser.id)).length
   const { planned } = splitVisits(visits)
   const doneToday = buildActivity({
     tasks: myTasks,
@@ -39,7 +41,7 @@ export function MatamHome() {
     if (daysFromToday(todayIso(new Date(item.at))) !== 0) return false
     return item.kind === 'visit' || messages.some((m) => m.id === item.id && m.authorId === currentUser.id)
   })
-  const today = new Intl.DateTimeFormat('he-IL', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(todayIso()))
+  const today = new Intl.DateTimeFormat('he-IL', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(`${todayIso()}T12:00:00`))
 
   return (
     <div className="page-stack min-w-0">
@@ -47,7 +49,7 @@ export function MatamHome() {
         title="היום"
         lede={
           <>
-            {today} · {countHe(replies.length + treatment.length, 'משימה אחת דורשת', 'משימות דורשות')} התייחסות
+            {today} · {countHe(attention, 'משימה אחת דורשת', 'משימות דורשות')} התייחסות
             {late > 0 && <span className="whitespace-nowrap font-semibold text-danger"> · {late} באיחור</span>}
           </>
         }
@@ -110,7 +112,7 @@ export function MatamHome() {
         }
         side={
           <>
-            <Section title="ממתינות לגורם אחר" count={waiting.length} action={<MoreLink to="/follow-up">למעקב</MoreLink>}>
+            <Section title="ממתינות לגורם אחר" count={waiting.length} hint={waitingWithReply ? `ועוד ${waitingWithReply} ב«תגובות חדשות»` : undefined} action={<MoreLink to="/follow-up">למעקב</MoreLink>}>
               {waiting.length === 0 ? (
                 <Empty>אין משימות שממתינות לגורם אחר</Empty>
               ) : (

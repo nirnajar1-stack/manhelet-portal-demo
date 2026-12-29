@@ -1,3 +1,4 @@
+import { nextId, now as clockNow } from '@/lib/demo-clock'
 import { useState } from 'react'
 import {
   CheckCircle2,
@@ -29,12 +30,12 @@ export function FamiliesCompanion() {
   const send = () => {
     const body = draft.trim()
     if (!body) return
-    const now = new Date()
+    const now = clockNow()
     const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
     setMessages((prev) => [
       ...prev,
       {
-        id: `local-${Date.now()}`,
+        id: `local-${nextId()}`,
         from: 'family',
         author: familiesPortalProfile.viewerFullName,
         time,

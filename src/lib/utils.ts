@@ -1,3 +1,4 @@
+import { now as clockNow } from '@/lib/demo-clock'
 import { clsx, type ClassValue } from 'clsx'
 import { twMerge } from 'tailwind-merge'
 
@@ -7,7 +8,7 @@ export function cn(...inputs: ClassValue[]) {
 
 export function formatRelativeHe(iso: string): string {
   const date = new Date(iso)
-  const now = new Date()
+  const now = clockNow()
   const mins = Math.floor((now.getTime() - date.getTime()) / 60000)
   if (mins < 1) return 'עכשיו'
   if (mins < 60) return mins === 1 ? 'לפני דקה' : `לפני ${mins} דק׳`
@@ -37,7 +38,7 @@ export function formatDateHe(isoDate: string): string {
   }).format(new Date(Date.UTC(year, month - 1, day)))
 }
 
-export function greetingHe(now = new Date()): string {
+export function greetingHe(now = clockNow()): string {
   const h = now.getHours()
   if (h < 12) return 'בוקר טוב'
   if (h < 17) return 'צהריים טובים'

@@ -1,3 +1,4 @@
+import { nextId } from '@/lib/demo-clock'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AssumptionBanner } from '@/components/ui/assumption'
@@ -205,7 +206,7 @@ export function RehabGoalBank() {
                       try {
                         const ver = addBankStageViaNewVersion({
                           templateId: selected.id,
-                          code: `NEW-${Date.now()}`,
+                          code: `NEW-${nextId()}`,
                           nameHe: newStageName.trim(),
                         })
                         showToast(`נוצרה גרסת תבנית v${ver} — מטרות אישיות לא השתנו`)

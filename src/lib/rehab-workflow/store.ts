@@ -1,3 +1,4 @@
+import { dateOf, stamp } from '@/lib/demo-clock'
 import type {
   ActivityAffiliation,
   RehabGoalTemplate,
@@ -49,7 +50,7 @@ export function resetRehabWorkflowStore() {
 }
 
 function nowIso() {
-  return new Date().toISOString()
+  return stamp()
 }
 
 function uid(prefix: string) {
@@ -224,7 +225,7 @@ export function openPersonalGoal(input: {
     mgmtStatus: 'active',
     ownerActorId: input.actor.id,
     ownerNameHe: input.ownerNameHe ?? input.actor.nameHe,
-    startDate: input.startDate ?? ts.slice(0, 10),
+    startDate: input.startDate ?? dateOf(new Date(ts)),
     targetDate: input.targetDate,
     notesHe: input.notesHe,
     cycleNumber: cycle,
@@ -307,7 +308,7 @@ export function updateStageStatus(input: {
             status: input.toStatus,
             startDate:
               input.toStatus === 'in_progress' && !s.startDate
-                ? ts.slice(0, 10)
+                ? dateOf(new Date(ts))
                 : s.startDate,
             completedAt:
               input.toStatus === 'completed' ? ts : s.completedAt,
@@ -597,7 +598,7 @@ export function createRehabVisit(input: {
     portalUnitId: input.portalUnitId,
     activityAffiliation: input.activityAffiliation,
     rehabPrimaryStageId: input.rehabPrimaryStageId,
-    visitDate: input.visitDate ?? nowIso().slice(0, 10),
+    visitDate: input.visitDate ?? dateOf(),
     visitTypeHe: input.visitTypeHe ?? 'ביקור בית',
     status: input.status ?? 'completed',
     summaryHe: input.summaryHe,
